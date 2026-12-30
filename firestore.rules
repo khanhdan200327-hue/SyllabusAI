@@ -1,0 +1,404 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global safety net — deny all by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helper Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerified() && request.auth.token.email == 'yunkimseo0@gmail.com';
+    }
+
+    function hasUserDoc() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return isVerified() && hasUserDoc() && userDoc().status == 'active';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (isActiveUser() && userDoc().role == 'admin');
+    }
+
+    function isEditorOrAdmin() {
+      return isAdmin() || (isActiveUser() && userDoc().role == 'editor');
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'status', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'status', 'department', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['admin', 'editor', 'viewer']
+        && data.status in ['active', 'locked']
+        && (!('department' in data) || (data.department is string && data.department.size() <= 100))
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && data.updatedBy is string && data.updatedBy.size() <= 128;
+    }
+
+    function isValidTemplate(data) {
+      return data.keys().hasAll(['name', 'description', 'category', 'status', 'version', 'sectionCount', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['name', 'description', 'category', 'status', 'version', 'sectionCount', 'createdAt', 'createdBy', 'createdByName', 'updatedAt', 'updatedBy', 'updatedByName'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 160
+        && data.description is string && data.description.size() <= 1000
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.status in ['draft', 'active', 'archived']
+        && data.version is int && data.version >= 1 && data.version <= 10000
+        && data.sectionCount is int && data.sectionCount >= 0 && data.sectionCount <= 50
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && data.updatedBy is string && data.updatedBy.size() <= 128
+        && (!('createdByName' in data) || (data.createdByName is string && data.createdByName.size() <= 120))
+        && (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 120));
+    }
+
+    function isValidTemplateSection(data) {
+      return data.keys().hasAll(['title', 'order', 'promptGuide', 'isRequired', 'suggestedMaxLength', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['title', 'order', 'promptGuide', 'isRequired', 'suggestedMaxLength', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.order is int && data.order >= 1 && data.order <= 50
+        && data.promptGuide is string && data.promptGuide.size() <= 1500
+        && data.isRequired is bool
+        && data.suggestedMaxLength is int && data.suggestedMaxLength >= 50 && data.suggestedMaxLength <= 10000
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && data.updatedBy is string && data.updatedBy.size() <= 128;
+    }
+
+    function isValidDocument(data) {
+      return data.keys().hasAll(['title', 'templateId', 'templateName', 'status', 'sourceType', 'currentVersion', 'filledCount', 'missingCount', 'totalSections', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly([
+          'docCode', 'title', 'templateId', 'templateName', 'status', 'sourceType',
+          'sourceFileName', 'sourceFiles', 'sourceExcerpt', 'modelUsed', 'currentVersion',
+          'filledCount', 'missingCount', 'totalSections', 'missingSectionTitles',
+          'totalTokens', 'processingMs', 'reviewRequestedAt', 'approvedAt', 'approvedByName',
+          'createdAt', 'createdBy', 'createdByName', 'updatedAt', 'updatedBy', 'updatedByName'
+        ])
+        && (!('docCode' in data) || (data.docCode is string && data.docCode.size() <= 40))
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 200
+        && isValidId(data.templateId)
+        && data.templateName is string && data.templateName.size() >= 1 && data.templateName.size() <= 160
+        && data.status in ['draft', 'review', 'approved', 'archived']
+        && data.sourceType in ['text', 'docx', 'pdf', 'txt', 'multi']
+        && (!('sourceFileName' in data) || (data.sourceFileName is string && data.sourceFileName.size() <= 500))
+        && (!('sourceFiles' in data) || (data.sourceFiles is list && data.sourceFiles.size() <= 20))
+        && (!('sourceExcerpt' in data) || (data.sourceExcerpt is string && data.sourceExcerpt.size() <= 60000))
+        && (!('modelUsed' in data) || (data.modelUsed is string && data.modelUsed.size() <= 120))
+        && data.currentVersion is int && data.currentVersion >= 0 && data.currentVersion <= 10000
+        && data.filledCount is int && data.filledCount >= 0 && data.filledCount <= 50
+        && data.missingCount is int && data.missingCount >= 0 && data.missingCount <= 50
+        && data.totalSections is int && data.totalSections >= 0 && data.totalSections <= 50
+        && (!('missingSectionTitles' in data) || (data.missingSectionTitles is list && data.missingSectionTitles.size() <= 50))
+        && (!('totalTokens' in data) || (data.totalTokens is int && data.totalTokens >= 0 && data.totalTokens <= 10000000))
+        && (!('processingMs' in data) || (data.processingMs is int && data.processingMs >= 0 && data.processingMs <= 600000))
+        && (!('reviewRequestedAt' in data) || (data.reviewRequestedAt is string && data.reviewRequestedAt.size() <= 40))
+        && (!('approvedAt' in data) || (data.approvedAt is string && data.approvedAt.size() <= 40))
+        && (!('approvedByName' in data) || (data.approvedByName is string && data.approvedByName.size() <= 120))
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && data.updatedBy is string && data.updatedBy.size() <= 128
+        && (!('createdByName' in data) || (data.createdByName is string && data.createdByName.size() <= 120))
+        && (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 120));
+    }
+
+    function isValidDocumentSection(data) {
+      return data.keys().hasAll(['order', 'title', 'content', 'status', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['order', 'title', 'content', 'status', 'missingHint', 'missingQuestions', 'citations', 'isRequired', 'suggestedMaxLength', 'updatedAt', 'updatedBy', 'updatedByName'])
+        && data.order is int && data.order >= 1 && data.order <= 50
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.content is string && data.content.size() <= 20000
+        && data.status in ['filled', 'missing', 'edited']
+        && (!('missingHint' in data) || (data.missingHint is string && data.missingHint.size() <= 1000))
+        && (!('missingQuestions' in data) || (data.missingQuestions is list && data.missingQuestions.size() <= 15))
+        && (!('citations' in data) || (data.citations is list && data.citations.size() <= 25))
+        && (!('isRequired' in data) || data.isRequired is bool)
+        && (!('suggestedMaxLength' in data) || (data.suggestedMaxLength is int && data.suggestedMaxLength >= 50 && data.suggestedMaxLength <= 10000))
+        && data.updatedBy is string && data.updatedBy.size() <= 128
+        && (!('updatedByName' in data) || (data.updatedByName is string && data.updatedByName.size() <= 120));
+    }
+
+    function isValidDocumentVersion(data) {
+      return data.keys().hasAll(['versionNumber', 'label', 'changeNote', 'sourceAction', 'sectionsSnapshot', 'createdAt', 'createdBy'])
+        && data.keys().hasOnly(['versionNumber', 'label', 'changeNote', 'sourceAction', 'modelUsed', 'sectionsSnapshot', 'createdAt', 'createdBy', 'createdByName'])
+        && data.versionNumber is int && data.versionNumber >= 1 && data.versionNumber <= 10000
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 24
+        && data.changeNote is string && data.changeNote.size() <= 400
+        && data.sourceAction in ['ai_autofill', 'manual_save', 'ai_rewrite', 'rollback', 'status_change']
+        && (!('modelUsed' in data) || (data.modelUsed is string && data.modelUsed.size() <= 120))
+        && data.sectionsSnapshot is list && data.sectionsSnapshot.size() <= 50
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && (!('createdByName' in data) || (data.createdByName is string && data.createdByName.size() <= 120));
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['action', 'entityType', 'entityId', 'actorId', 'actorEmail', 'actorRole', 'details', 'createdAt'])
+        && data.keys().hasOnly(['action', 'entityType', 'entityId', 'entityName', 'actorId', 'actorEmail', 'actorName', 'actorRole', 'details', 'modelName', 'processingMs', 'tokenCount', 'createdAt'])
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 50
+        && data.entityId is string && data.entityId.size() >= 1 && data.entityId.size() <= 128
+        && (!('entityName' in data) || (data.entityName is string && data.entityName.size() <= 200))
+        && data.actorId == request.auth.uid
+        && data.actorEmail is string && data.actorEmail.size() <= 200
+        && (!('actorName' in data) || (data.actorName is string && data.actorName.size() <= 120))
+        && data.actorRole in ['admin', 'editor', 'viewer']
+        && data.details is string && data.details.size() <= 1000
+        && (!('modelName' in data) || (data.modelName is string && data.modelName.size() <= 120))
+        && (!('processingMs' in data) || (data.processingMs is int && data.processingMs >= 0 && data.processingMs <= 600000))
+        && (!('tokenCount' in data) || (data.tokenCount is int && data.tokenCount >= 0 && data.tokenCount <= 10000000));
+    }
+
+    function isValidLlmConfig(data) {
+      return data.keys().hasAll(['provider', 'displayName', 'modelName', 'isEnabled', 'isDefault', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['provider', 'displayName', 'modelName', 'endpointUrl', 'isEnabled', 'isDefault', 'updatedAt', 'updatedBy'])
+        && data.provider in ['gemini', 'openai', 'anthropic', 'openai_compatible']
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 120
+        && data.modelName is string && data.modelName.size() >= 2 && data.modelName.size() <= 120
+        && (!('endpointUrl' in data) || (data.endpointUrl is string && data.endpointUrl.size() <= 300))
+        && data.isEnabled is bool
+        && data.isDefault is bool
+        && data.updatedBy is string && data.updatedBy.size() <= 128;
+    }
+
+    // --- Connectivity Probe ---
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // --- Users Collection (PII strictly isolated) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isVerified() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      // Self-registration: strictly defaults to 'viewer' unless bootstrap admin email
+      allow create: if isValidId(userId)
+        && isVerified()
+        && isValidUser(incoming())
+        && incoming().uid == userId
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().uid == userId) ||
+          (request.auth.uid == userId
+            && incoming().email == request.auth.token.email
+            && incoming().status == 'active'
+            && (isBootstrapAdmin() ? incoming().role == 'admin' : incoming().role == 'viewer'))
+        );
+
+      // Update: Admin can change role/status/department; Owner can update displayName/department only
+      allow update: if isValidId(userId)
+        && isVerified()
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'status', 'department', 'updatedAt', 'updatedBy'])) ||
+          (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'department', 'updatedAt', 'updatedBy']))
+        );
+
+      allow delete: if false;
+    }
+
+    // --- Templates & Fixed Sections ---
+    match /templates/{templateId} {
+      allow get: if isValidId(templateId) && isActiveUser();
+      allow list: if isActiveUser();
+
+      allow create: if isValidId(templateId)
+        && isEditorOrAdmin()
+        && isValidTemplate(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(templateId)
+        && isEditorOrAdmin()
+        && isValidTemplate(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'category', 'status', 'version', 'sectionCount', 'updatedAt', 'updatedBy', 'updatedByName']);
+
+      allow delete: if isValidId(templateId) && isAdmin();
+
+      match /sections/{sectionId} {
+        allow get: if isValidId(templateId) && isValidId(sectionId) && isActiveUser();
+        allow list: if isValidId(templateId) && isActiveUser();
+
+        // Lock section modifications when parent template is 'active' (unless Admin override)
+        allow create: if isValidId(templateId) && isValidId(sectionId)
+          && isEditorOrAdmin()
+          && isValidTemplateSection(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().updatedBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/templates/$(templateId))
+          && (getAfter(/databases/$(database)/documents/templates/$(templateId)).data.status != 'active' || isAdmin());
+
+        allow update: if isValidId(templateId) && isValidId(sectionId)
+          && isEditorOrAdmin()
+          && isValidTemplateSection(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdBy == existing().createdBy
+          && incoming().updatedBy == request.auth.uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'order', 'promptGuide', 'isRequired', 'suggestedMaxLength', 'updatedAt', 'updatedBy'])
+          && (get(/databases/$(database)/documents/templates/$(templateId)).data.status != 'active' || isAdmin());
+
+        allow delete: if isValidId(templateId) && isValidId(sectionId)
+          && isEditorOrAdmin()
+          && (get(/databases/$(database)/documents/templates/$(templateId)).data.status != 'active' || isAdmin());
+      }
+    }
+
+    // --- Documents, Filled Sections & Version History ---
+    match /documents/{documentId} {
+      allow get: if isValidId(documentId) && isActiveUser()
+        && (isEditorOrAdmin() || existing().status == 'approved' || existing().createdBy == request.auth.uid);
+
+      // Viewers must query approved documents (or their own); Editors/Admins see all
+      allow list: if isActiveUser()
+        && (isEditorOrAdmin() || resource.data.status == 'approved' || resource.data.createdBy == request.auth.uid);
+
+      allow create: if isValidId(documentId)
+        && isEditorOrAdmin()
+        && isValidDocument(incoming())
+        && exists(/databases/$(database)/documents/templates/$(incoming().templateId))
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(documentId)
+        && isEditorOrAdmin()
+        && isValidDocument(incoming())
+        && incoming().templateId == existing().templateId
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'docCode', 'title', 'status', 'sourceType', 'sourceFileName', 'sourceFiles',
+          'sourceExcerpt', 'modelUsed', 'currentVersion', 'filledCount', 'missingCount',
+          'totalSections', 'missingSectionTitles', 'totalTokens', 'processingMs',
+          'reviewRequestedAt', 'approvedAt', 'approvedByName',
+          'updatedAt', 'updatedBy', 'updatedByName'
+        ]);
+
+      allow delete: if isValidId(documentId) && isAdmin();
+
+      match /sections/{sectionId} {
+        allow get: if isValidId(documentId) && isValidId(sectionId) && isActiveUser()
+          && (isEditorOrAdmin()
+            || get(/databases/$(database)/documents/documents/$(documentId)).data.status == 'approved'
+            || get(/databases/$(database)/documents/documents/$(documentId)).data.createdBy == request.auth.uid);
+
+        allow list: if isValidId(documentId) && isActiveUser()
+          && (isEditorOrAdmin()
+            || get(/databases/$(database)/documents/documents/$(documentId)).data.status == 'approved'
+            || get(/databases/$(database)/documents/documents/$(documentId)).data.createdBy == request.auth.uid);
+
+        allow create: if isValidId(documentId) && isValidId(sectionId)
+          && isEditorOrAdmin()
+          && isValidDocumentSection(incoming())
+          && incoming().updatedBy == request.auth.uid
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(documentId) && isValidId(sectionId)
+          && isEditorOrAdmin()
+          && isValidDocumentSection(incoming())
+          && incoming().updatedBy == request.auth.uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'order', 'title', 'content', 'status', 'missingHint', 'missingQuestions',
+            'citations', 'isRequired', 'suggestedMaxLength', 'updatedAt', 'updatedBy', 'updatedByName'
+          ]);
+
+        allow delete: if isValidId(documentId) && isValidId(sectionId) && isAdmin();
+      }
+
+      match /versions/{versionId} {
+        allow get: if isValidId(documentId) && isValidId(versionId) && isActiveUser()
+          && (isEditorOrAdmin()
+            || get(/databases/$(database)/documents/documents/$(documentId)).data.status == 'approved'
+            || get(/databases/$(database)/documents/documents/$(documentId)).data.createdBy == request.auth.uid);
+
+        allow list: if isValidId(documentId) && isActiveUser()
+          && (isEditorOrAdmin()
+            || get(/databases/$(database)/documents/documents/$(documentId)).data.status == 'approved'
+            || get(/databases/$(database)/documents/documents/$(documentId)).data.createdBy == request.auth.uid);
+
+        allow create: if isValidId(documentId) && isValidId(versionId)
+          && isEditorOrAdmin()
+          && isValidDocumentVersion(incoming())
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time;
+
+        allow update, delete: if false;
+      }
+    }
+
+    // --- Immutable Audit Logs ---
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(logId)
+        && isVerified()
+        && isValidAuditLog(incoming())
+        && incoming().actorId == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // --- LLM Adapter Configs (no secrets stored here) ---
+    match /llmConfigs/{configId} {
+      allow get: if isValidId(configId) && isActiveUser();
+      allow list: if isActiveUser();
+
+      allow create, update: if isValidId(configId)
+        && isAdmin()
+        && isValidLlmConfig(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(configId) && isAdmin();
+    }
+  }
+}

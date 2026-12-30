@@ -1,0 +1,194 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Tài khoản người dùng và vai trò phân quyền RBAC",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "editor", "viewer"] },
+        "status": { "type": "string", "enum": ["active", "locked"] },
+        "department": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["uid", "email", "displayName", "role", "status", "createdAt", "createdBy", "updatedAt", "updatedBy"]
+    },
+    "Template": {
+      "title": "Template",
+      "description": "Đề cương mẫu với trạng thái áp dụng và khóa cấu trúc",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "category": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["draft", "active", "archived"] },
+        "version": { "type": "integer" },
+        "sectionCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["name", "description", "category", "status", "version", "sectionCount", "createdAt", "createdBy", "updatedAt", "updatedBy"]
+    },
+    "TemplateSection": {
+      "title": "TemplateSection",
+      "description": "Định nghĩa một mục cố định trong đề cương mẫu",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "order": { "type": "integer" },
+        "promptGuide": { "type": "string", "maxLength": 1500 },
+        "isRequired": { "type": "boolean" },
+        "suggestedMaxLength": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["title", "order", "promptGuide", "isRequired", "suggestedMaxLength", "createdAt", "createdBy", "updatedAt", "updatedBy"]
+    },
+    "Document": {
+      "title": "Document",
+      "description": "Đề cương thực tế được tạo từ mẫu và nguồn tài liệu",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "templateId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "templateName": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["draft", "review", "approved", "archived"] },
+        "sourceType": { "type": "string", "enum": ["text", "docx", "pdf"] },
+        "sourceFileName": { "type": "string", "maxLength": 255 },
+        "sourceExcerpt": { "type": "string", "maxLength": 30000 },
+        "modelUsed": { "type": "string", "maxLength": 120 },
+        "currentVersion": { "type": "integer" },
+        "filledCount": { "type": "integer" },
+        "missingCount": { "type": "integer" },
+        "totalSections": { "type": "integer" },
+        "totalTokens": { "type": "integer" },
+        "processingMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["title", "templateId", "templateName", "status", "sourceType", "currentVersion", "filledCount", "missingCount", "totalSections", "createdAt", "createdBy", "updatedAt", "updatedBy"]
+    },
+    "DocumentSection": {
+      "title": "DocumentSection",
+      "description": "Nội dung từng mục cố định của đề cương thực tế",
+      "type": "object",
+      "properties": {
+        "order": { "type": "integer" },
+        "title": { "type": "string", "maxLength": 160 },
+        "content": { "type": "string", "maxLength": 20000 },
+        "status": { "type": "string", "enum": ["filled", "missing", "edited"] },
+        "missingHint": { "type": "string", "maxLength": 1000 },
+        "citations": { "type": "array" },
+        "isRequired": { "type": "boolean" },
+        "suggestedMaxLength": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["order", "title", "content", "status", "updatedAt", "updatedBy"]
+    },
+    "DocumentVersion": {
+      "title": "DocumentVersion",
+      "description": "Bản chụp phiên bản v1, v2, v3... của đề cương",
+      "type": "object",
+      "properties": {
+        "versionNumber": { "type": "integer" },
+        "label": { "type": "string", "maxLength": 24 },
+        "changeNote": { "type": "string", "maxLength": 400 },
+        "sourceAction": { "type": "string", "enum": ["ai_autofill", "manual_save", "ai_rewrite", "rollback", "status_change"] },
+        "modelUsed": { "type": "string", "maxLength": 120 },
+        "sectionsSnapshot": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["versionNumber", "label", "changeNote", "sourceAction", "sectionsSnapshot", "createdAt", "createdBy"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Nhật ký kiểm toán bất biến cho mọi thao tác doanh nghiệp",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "maxLength": 80 },
+        "entityType": { "type": "string", "maxLength": 50 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "entityName": { "type": "string", "maxLength": 200 },
+        "actorId": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRole": { "type": "string", "maxLength": 32 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "modelName": { "type": "string", "maxLength": 120 },
+        "processingMs": { "type": "integer" },
+        "tokenCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "entityType", "entityId", "actorId", "actorEmail", "actorRole", "details", "createdAt"]
+    },
+    "LlmConfig": {
+      "title": "LlmConfig",
+      "description": "Cấu hình adapter LLM phía máy chủ (không lưu secret/API key)",
+      "type": "object",
+      "properties": {
+        "provider": { "type": "string", "enum": ["gemini", "openai", "anthropic", "openai_compatible"] },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "modelName": { "type": "string", "maxLength": 120 },
+        "endpointUrl": { "type": "string", "maxLength": 300 },
+        "isEnabled": { "type": "boolean" },
+        "isDefault": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["provider", "displayName", "modelName", "isEnabled", "isDefault", "updatedAt", "updatedBy"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Hồ sơ người dùng và phân quyền RBAC"
+    },
+    "/templates/{templateId}": {
+      "schema": { "$ref": "#/entities/Template" },
+      "description": "Danh sách đề cương mẫu"
+    },
+    "/templates/{templateId}/sections/{sectionId}": {
+      "schema": { "$ref": "#/entities/TemplateSection" },
+      "description": "Các mục cố định thuộc đề cương mẫu"
+    },
+    "/documents/{documentId}": {
+      "schema": { "$ref": "#/entities/Document" },
+      "description": "Các đề cương thực tế"
+    },
+    "/documents/{documentId}/sections/{sectionId}": {
+      "schema": { "$ref": "#/entities/DocumentSection" },
+      "description": "Nội dung từng mục cố định của đề cương"
+    },
+    "/documents/{documentId}/versions/{versionId}": {
+      "schema": { "$ref": "#/entities/DocumentVersion" },
+      "description": "Lịch sử phiên bản đề cương"
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Nhật ký kiểm toán hệ thống (chỉ thêm, không sửa/xóa)"
+    },
+    "/llmConfigs/{configId}": {
+      "schema": { "$ref": "#/entities/LlmConfig" },
+      "description": "Cấu hình nhà cung cấp mô hình LLM"
+    }
+  }
+}

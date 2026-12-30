@@ -1,0 +1,456 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Be Vietnam Pro", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-navy-900: #0F2942;
+  --color-navy-800: #163A5C;
+  --color-navy-700: #1E4C78;
+  --color-navy-50: #F0F5FA;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: #05080d;
+    color: #0f172a;
+    scroll-behavior: smooth;
+  }
+
+  html.dark,
+  html.dark body {
+    background-color: #05080d;
+    color: #f1f5f9;
+  }
+
+  button:not(:disabled),
+  a[href],
+  select:not(:disabled),
+  input[type="range"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  select option {
+    background-color: #ffffff;
+    color: #0f172a;
+  }
+
+  html.dark select option {
+    background-color: #0f172a;
+    color: #f8fafc;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Reusable dual-theme frosted glass primitives (no !important) */
+.df-glass {
+  background-color: rgba(255, 255, 255, 0.68);
+  border-color: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  box-shadow: 0 14px 40px rgba(15, 23, 42, 0.14);
+}
+
+.dark .df-glass {
+  background-color: rgba(8, 15, 28, 0.42);
+  border-color: rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(22px) saturate(130%);
+  -webkit-backdrop-filter: blur(22px) saturate(130%);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.34);
+}
+
+.df-glass-soft {
+  background-color: rgba(255, 255, 255, 0.52);
+  border-color: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+}
+
+.dark .df-glass-soft {
+  background-color: rgba(8, 15, 28, 0.32);
+  border-color: rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(18px) saturate(125%);
+  -webkit-backdrop-filter: blur(18px) saturate(125%);
+}
+
+/* Slow cinematic Ken Burns zoom for Vietnam 3D Hero Banner */
+@keyframes kenburns-drift {
+  0% {
+    transform: scale(1.04) translate3d(0%, 0%, 0);
+  }
+  50% {
+    transform: scale(1.12) translate3d(-1.2%, -0.8%, 0);
+  }
+  100% {
+    transform: scale(1.06) translate3d(1%, 0.6%, 0);
+  }
+}
+
+.animate-kenburns {
+  animation: kenburns-drift 26s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.animate-kenburns-paused {
+  animation-play-state: paused;
+}
+
+/* Drifting atmospheric mist veils */
+@keyframes mist-drift-a {
+  0% {
+    transform: translate3d(-8%, 0%, 0) scale(1.05);
+    opacity: 0.24;
+  }
+  50% {
+    transform: translate3d(6%, -3%, 0) scale(1.12);
+    opacity: 0.36;
+  }
+  100% {
+    transform: translate3d(-8%, 0%, 0) scale(1.05);
+    opacity: 0.24;
+  }
+}
+
+@keyframes mist-drift-b {
+  0% {
+    transform: translate3d(7%, 2%, 0) scale(1.08);
+    opacity: 0.18;
+  }
+  50% {
+    transform: translate3d(-6%, -2%, 0) scale(1.02);
+    opacity: 0.3;
+  }
+  100% {
+    transform: translate3d(7%, 2%, 0) scale(1.08);
+    opacity: 0.18;
+  }
+}
+
+.animate-mist-a {
+  animation: mist-drift-a 32s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-mist-b {
+  animation: mist-drift-b 38s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes hero-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.animate-hero-progress {
+  transform-origin: left center;
+  animation-name: hero-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+/* Frosted translucent glass typography with specular rim & deep shadows */
+.glass-display-title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  color: rgba(255, 255, 255, var(--glass-alpha, 0.78));
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, calc(var(--glass-alpha, 0.78) + 0.16)) 0%,
+    rgba(241, 248, 255, var(--glass-alpha, 0.78)) 46%,
+    rgba(226, 238, 252, calc(var(--glass-alpha, 0.78) * 0.62)) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 1.25px rgba(255, 255, 255, 0.62);
+  filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.62))
+    drop-shadow(0 4px 10px rgba(0, 0, 0, 0.55));
+}
+
+.glass-display-subtitle {
+  font-family: var(--font-display);
+  color: rgba(255, 255, 255, clamp(0.72, calc(var(--glass-alpha, 0.78) + 0.18), 0.98));
+  text-shadow:
+    0 2px 18px rgba(0, 0, 0, 0.75),
+    0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+input[type="range"].glass-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.25);
+  outline: none;
+}
+
+input[type="range"].glass-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 2px solid rgba(15, 23, 42, 0.45);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+input[type="range"].glass-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.16);
+}
+
+input[type="range"].glass-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 2px solid rgba(15, 23, 42, 0.45);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-kenburns,
+  .animate-mist-a,
+  .animate-mist-b {
+    animation: none !important;
+  }
+}
+
+/* Subtle dual-theme scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.55);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.85);
+}
+
+/* Luminous Cloud Orb AI Assistant Keyframes */
+@keyframes orb-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes orb-cloud-drift-a {
+  0% {
+    transform: translate3d(-6%, -4%, 0) rotate(0deg) scale(1.06);
+  }
+  50% {
+    transform: translate3d(7%, 5%, 0) rotate(180deg) scale(1.14);
+  }
+  100% {
+    transform: translate3d(-6%, -4%, 0) rotate(360deg) scale(1.06);
+  }
+}
+
+@keyframes orb-cloud-drift-b {
+  0% {
+    transform: translate3d(6%, 5%, 0) rotate(360deg) scale(1.1);
+  }
+  50% {
+    transform: translate3d(-7%, -3%, 0) rotate(180deg) scale(1.04);
+  }
+  100% {
+    transform: translate3d(6%, 5%, 0) rotate(0deg) scale(1.1);
+  }
+}
+
+@keyframes orb-cloud-drift-c {
+  0%, 100% {
+    transform: translate3d(-3%, 6%, 0) scale(1.08);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate3d(5%, -5%, 0) scale(1.18);
+    opacity: 0.92;
+  }
+}
+
+@keyframes orb-halo-listen {
+  0% {
+    opacity: 0.75;
+    transform: scale(0.96);
+  }
+  65% {
+    opacity: 0.22;
+    transform: scale(1.24);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.32);
+  }
+}
+
+@keyframes orb-speak-glow {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.07);
+  }
+}
+
+@keyframes orb-celebrate-halo {
+  0%, 100% {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes orb-mouth-talk {
+  0%, 100% {
+    transform: scaleY(0.45) scaleX(0.92);
+  }
+  50% {
+    transform: scaleY(1.25) scaleX(1.08);
+  }
+}
+
+@keyframes orb-float-z {
+  0% {
+    opacity: 0;
+    transform: translate(0px, 2px) scale(0.8);
+  }
+  45% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(10px, -14px) scale(1.15);
+  }
+}
+
+.orb-float {
+  animation: orb-float 4.8s ease-in-out infinite;
+}
+
+.orb-float-sleep {
+  animation: orb-float 7.2s ease-in-out infinite;
+}
+
+.orb-cloud-a {
+  animation: orb-cloud-drift-a 16s linear infinite;
+}
+
+.orb-cloud-b {
+  animation: orb-cloud-drift-b 22s linear infinite;
+}
+
+.orb-cloud-c {
+  animation: orb-cloud-drift-c 10s ease-in-out infinite;
+}
+
+.orb-cloud-a-fast {
+  animation: orb-cloud-drift-a 5.5s linear infinite;
+}
+
+.orb-cloud-b-fast {
+  animation: orb-cloud-drift-b 7.2s linear infinite;
+}
+
+.orb-cloud-c-fast {
+  animation: orb-cloud-drift-c 3.8s ease-in-out infinite;
+}
+
+.orb-cloud-a-slow {
+  animation: orb-cloud-drift-a 28s linear infinite;
+}
+
+.orb-cloud-b-slow {
+  animation: orb-cloud-drift-b 34s linear infinite;
+}
+
+.orb-halo-listen {
+  animation: orb-halo-listen 1.45s ease-out infinite;
+}
+
+.orb-halo-listen-delay {
+  animation: orb-halo-listen 1.45s ease-out 0.55s infinite;
+}
+
+.orb-speak-glow {
+  animation: orb-speak-glow 0.9s ease-in-out infinite;
+}
+
+.orb-celebrate-halo {
+  animation: orb-celebrate-halo 1.4s ease-in-out infinite;
+}
+
+.orb-mouth-talk {
+  animation: orb-mouth-talk 0.28s ease-in-out infinite;
+  transform-origin: center center;
+}
+
+.orb-float-z {
+  animation: orb-float-z 2.8s ease-in-out infinite;
+}
+
+/* Transparent checkerboard for sticker white-background removal preview */
+.df-checkerboard {
+  background-color: #1e293b;
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, 0.14) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255, 255, 255, 0.14) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.14) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.14) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orb-float,
+  .orb-float-sleep,
+  .orb-cloud-a,
+  .orb-cloud-b,
+  .orb-cloud-c,
+  .orb-cloud-a-fast,
+  .orb-cloud-b-fast,
+  .orb-cloud-c-fast,
+  .orb-cloud-a-slow,
+  .orb-cloud-b-slow,
+  .orb-halo-listen,
+  .orb-halo-listen-delay,
+  .orb-speak-glow,
+  .orb-celebrate-halo,
+  .orb-mouth-talk,
+  .orb-float-z {
+    animation: none !important;
+  }
+}

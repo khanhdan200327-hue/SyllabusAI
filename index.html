@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DocuFlow Enterprise — Quản lý & Tạo đề cương tự động bằng LLM</title>
+    <meta
+      name="description"
+      content="Nền tảng doanh nghiệp chuẩn hóa, trích xuất và tạo đề cương dự án theo mẫu cố định bằng mô hình ngôn ngữ lớn với phân quyền theo vai trò, lịch sử phiên bản và nhật ký kiểm toán."
+    />
+    <meta property="og:title" content="DocuFlow Enterprise" />
+    <meta
+      property="og:description"
+      content="Hệ thống tạo và quản lý đề cương mẫu tự động bằng LLM dành cho doanh nghiệp."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;600;700;800&family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-[#05080d] text-slate-100 antialiased selection:bg-[#0F9D81]/25 selection:text-white">
+    <div id="root">
+      <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#05080d;color:#e2e8f0;font-family:system-ui,-apple-system,sans-serif;padding:24px;">
+        <div style="display:flex;align-items:center;gap:12px;padding:14px 20px;border-radius:16px;border:1px solid rgba(255,255,255,0.14);background:rgba(15,23,42,0.72);font-size:14px;">
+          <span>Đang khởi động DocuFlow Enterprise...</span>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        if (window.__DOCUFLOW_BOOT_GUARD__) return;
+        window.__DOCUFLOW_BOOT_GUARD__ = true;
+        function showBootError(msg) {
+          if (window.__DOCUFLOW_MOUNTED__) return;
+          var root = document.getElementById('root');
+          if (!root) return;
+          while (root.firstChild) root.removeChild(root.firstChild);
+
+          var wrap = document.createElement('div');
+          wrap.style.cssText = 'min-height:100vh;display:flex;align-items:center;justify-content:center;background:#05080d;color:#f1f5f9;font-family:system-ui,-apple-system,sans-serif;padding:24px;';
+
+          var card = document.createElement('div');
+          card.style.cssText = 'width:100%;max-width:520px;border-radius:16px;border:1px solid rgba(255,255,255,0.15);background:rgba(2,6,23,0.94);padding:24px;box-shadow:0 20px 50px rgba(0,0,0,0.65);';
+
+          var h2 = document.createElement('h2');
+          h2.style.cssText = 'margin:0;font-size:18px;font-weight:600;color:#ffffff;';
+          h2.textContent = 'Không thể khởi chạy ứng dụng';
+
+          var p = document.createElement('p');
+          p.style.cssText = 'margin:8px 0 0;font-size:13px;color:#94a3b8;';
+          p.textContent = 'Trình duyệt gặp lỗi khi tải hoặc khởi tạo mô-đun ứng dụng:';
+
+          var box = document.createElement('div');
+          box.style.cssText = 'margin-top:12px;border-radius:12px;border:1px solid rgba(248,113,113,0.35);background:rgba(69,10,10,0.45);padding:10px 14px;font-family:monospace;font-size:12px;word-break:break-word;color:#fecaca;';
+          box.textContent = msg || 'Lỗi khởi tạo không xác định.';
+
+          var actions = document.createElement('div');
+          actions.style.cssText = 'margin-top:20px;display:flex;flex-wrap:wrap;gap:12px;';
+
+          var reloadBtn = document.createElement('button');
+          reloadBtn.type = 'button';
+          reloadBtn.textContent = 'Tải lại';
+          reloadBtn.style.cssText = 'border:none;border-radius:8px;background:#0F9D81;color:#ffffff;padding:9px 16px;font-size:14px;font-weight:600;cursor:pointer;';
+          reloadBtn.onclick = function () { window.location.reload(); };
+
+          var clearBtn = document.createElement('button');
+          clearBtn.type = 'button';
+          clearBtn.textContent = 'Xóa localStorage';
+          clearBtn.style.cssText = 'border:1px solid rgba(255,255,255,0.2);border-radius:8px;background:rgba(255,255,255,0.08);color:#f1f5f9;padding:9px 16px;font-size:14px;font-weight:500;cursor:pointer;';
+          clearBtn.onclick = function () {
+            try { window.localStorage.clear(); } catch (e) {}
+            window.location.reload();
+          };
+
+          actions.appendChild(reloadBtn);
+          actions.appendChild(clearBtn);
+          card.appendChild(h2);
+          card.appendChild(p);
+          card.appendChild(box);
+          card.appendChild(actions);
+          wrap.appendChild(card);
+          root.appendChild(wrap);
+        }
+
+        window.addEventListener('error', function (ev) {
+          if (window.__DOCUFLOW_MOUNTED__) return;
+          var msg = (ev && ev.message) || '';
+          if (!msg && ev && ev.target && ev.target.src) {
+            msg = 'Không tải được tệp mã nguồn: ' + ev.target.src;
+          }
+          if (msg) showBootError(msg);
+        }, true);
+
+        window.addEventListener('unhandledrejection', function (ev) {
+          if (window.__DOCUFLOW_MOUNTED__) return;
+          var reason = ev && ev.reason;
+          var msg = reason instanceof Error ? reason.message : (typeof reason === 'string' ? reason : 'Lỗi bất đồng bộ khi khởi chạy ứng dụng.');
+          showBootError(msg);
+        });
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

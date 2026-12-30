@@ -1,0 +1,6 @@
+{
+  "name": "DocuFlow Enterprise",
+  "description": "Hệ thống tạo và quản lý đề cương mẫu tự động bằng mô hình ngôn ngữ lớn (LLM) dành cho doanh nghiệp.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
