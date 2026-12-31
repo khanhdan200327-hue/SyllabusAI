@@ -22,6 +22,12 @@ import { pickRandomLandmarkIndex, VIETNAM_LANDMARKS } from './data/landmarks.ts'
 import { auth, googleProvider, testConnection } from './lib/firebase.ts';
 import { extractFriendlyError } from './lib/format.ts';
 import {
+  applyAndPersistTheme,
+  getStoredTheme,
+  subscribeThemeChange,
+  type AppThemeMode,
+} from './utils/theme.ts';
+import {
   customBannerToLandmarkScene,
   DEFAULT_SLIDE_DURATION_SEC,
   loadPersonalMedia,
@@ -61,6 +67,10 @@ import {
   seedEnterpriseDefaults,
   syncUserProfileOnSignIn,
 } from './services/repository.ts';
+import {
+  fetchSyncBootstrap,
+  initVisibilitySync,
+} from './utils/supabaseSyncClient.ts';
 import type {
   DocumentRecord,
   ProviderStatus,
@@ -70,14 +80,13 @@ import type {
 
 const CUSTOM_LOGO_STORAGE_KEY = 'vlu_hero_custom_logo';
 const GLASS_OPACITY_STORAGE_KEY = 'docuflow_glass_opacity';
-const THEME_STORAGE_KEY = 'docuflow_theme';
 const SIDEBAR_OPEN_STORAGE_KEY = 'docuflow_sidebar_open';
 
 const PAGE_TITLES: Record<NavTab, string> = {
   overview: 'Tổng quan',
   documents: 'Quản lý Đề cương',
   create: 'Tạo Đề cương mới',
-  editor: 'Trình soạn thảo',
+  editor: 'Tạo Đề cương mới',
   review: 'Kiểm duyệt & Duyệt',
   audit: 'Lịch sử Phiên bản',
   templates: 'Quản lý Biểu mẫu',
@@ -93,28 +102,25 @@ export default function App() {
   const [authError, setAuthError] = useState('');
   const [signingIn, setSigningIn] = useState(false);
 
-  // Light / Dark theme state synced cleanly with html.dark for Tailwind v4 @custom-variant dark
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    try {
-      const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-      if (saved === 'light' || saved === 'dark') return saved;
-    } catch {
-      // ignore
-    }
-    return 'dark';
-  });
+  // Light / Dark theme state synced cleanly with html.dark and syllabusai_theme
+  const [theme, setTheme] = useState<AppThemeMode>(() => getStoredTheme());
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', theme === 'dark');
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-      // ignore
-    }
+    applyAndPersistTheme(theme);
   }, [theme]);
 
+  useEffect(() => {
+    return subscribeThemeChange((nextMode) => {
+      setTheme((prev) => (prev === nextMode ? prev : nextMode));
+    });
+  }, []);
+
   const toggleTheme = useCallback(() => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+    setTheme((prev) => {
+      const next: AppThemeMode = prev === 'dark' ? 'light' : 'dark';
+      applyAndPersistTheme(next);
+      return next;
+    });
   }, []);
 
   // DocuFlow Enterprise workspace state
@@ -131,13 +137,39 @@ export default function App() {
     return true;
   });
 
+  const sidebarOpenRef = useRef(sidebarOpen);
+  const prevSidebarOpenBeforeEditorRef = useRef<boolean | null>(null);
   useEffect(() => {
+    sidebarOpenRef.current = sidebarOpen;
     try {
       window.localStorage.setItem(SIDEBAR_OPEN_STORAGE_KEY, sidebarOpen ? '1' : '0');
     } catch {
       // ignore
     }
   }, [sidebarOpen]);
+
+  useEffect(() => {
+    const onEditorVisibility = (event: Event) => {
+      const detail = (event as CustomEvent<{ open?: boolean }>).detail;
+      if (detail?.open) {
+        if (prevSidebarOpenBeforeEditorRef.current === null) {
+          prevSidebarOpenBeforeEditorRef.current = sidebarOpenRef.current;
+        }
+        setSidebarOpen(false);
+        setMobileMenuOpen(false);
+      } else {
+        const restore = prevSidebarOpenBeforeEditorRef.current;
+        prevSidebarOpenBeforeEditorRef.current = null;
+        if (restore !== null) {
+          setSidebarOpen(restore);
+        }
+      }
+    };
+    window.addEventListener('syllabusai:editor-visibility', onEditorVisibility);
+    return () => {
+      window.removeEventListener('syllabusai:editor-visibility', onEditorVisibility);
+    };
+  }, []);
 
   const toggleSidebarDesktop = useCallback(() => {
     setSidebarOpen((prev) => !prev);
@@ -257,6 +289,7 @@ export default function App() {
 
   useEffect(() => {
     void testConnection();
+    initVisibilitySync();
   }, []);
 
   useEffect(() => {
@@ -413,6 +446,7 @@ export default function App() {
         }
 
         setUserProfile(profile);
+        void fetchSyncBootstrap();
         await loadWorkspaceData(profile);
       } catch (err) {
         setAuthError(extractFriendlyError(err));
@@ -514,12 +548,11 @@ export default function App() {
       setInitialListReset(false);
       setInitialStatusFilter('review');
     } else if (tab === 'editor') {
+      setActiveTab('create');
       setInitialCreateMode(false);
       setInitialStatusFilter(null);
       setInitialListReset(false);
-      if (!initialOpenDocId && documents.length > 0) {
-        setInitialOpenDocId(documents[0].id);
-      }
+      return;
     } else {
       clearIntents();
     }
@@ -530,7 +563,7 @@ export default function App() {
     setInitialStatusFilter(null);
     setInitialListReset(false);
     setInitialOpenDocId(doc.id);
-    setActiveTab('editor');
+    setActiveTab('documents');
   };
 
   const handleCreateNewDocument = () => {
@@ -567,7 +600,7 @@ export default function App() {
           />
           <div className="relative z-20 flex items-center gap-3 rounded-2xl border border-white/15 bg-slate-950/50 px-5 py-3.5 text-sm font-medium backdrop-blur-xl">
             <Loader2 className="h-4 w-4 animate-spin text-emerald-300" />
-            <span>Đang tải dữ liệu DocuFlow Enterprise...</span>
+            <span>Đang tải dữ liệu SyllabusAI...</span>
           </div>
         </div>
       </ErrorBoundary>
@@ -626,15 +659,15 @@ export default function App() {
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-0 flex items-center justify-center font-display text-[clamp(3rem,10vw,7.4rem)] font-extrabold leading-[1.1] tracking-[-0.025em] text-slate-950/42 blur-xl whitespace-nowrap"
                 >
-                  DocuFlow
+                  SyllabusAI
                 </span>
                 <h1 className="glass-display-title relative text-[clamp(3rem,10vw,7.4rem)] whitespace-nowrap">
-                  DocuFlow
+                  SyllabusAI
                 </h1>
               </div>
 
               <p className="glass-display-subtitle mt-1.5 text-xl font-semibold tracking-tight sm:text-3xl">
-                Enterprise · Chuẩn hóa đề cương &amp; trích dẫn nguồn tự động
+                Hệ thống AI hỗ trợ biên soạn &amp; quản lý đề cương
               </p>
               <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-100/86 sm:text-base drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)]">
                 Trích xuất chính xác từ biên bản họp, tệp Word (.docx), PDF (.pdf) và văn bản (.txt) vào biểu mẫu cố định. Mọi nội dung đều có trích dẫn nguồn, cảnh báo thiếu dữ liệu, kiểm soát phiên bản và phân quyền theo vai trò.
@@ -793,12 +826,12 @@ export default function App() {
                 {theme === 'dark' ? (
                   <>
                     <Sun className="h-3.5 w-3.5 text-amber-300" />
-                    <span className="hidden sm:inline">Sáng</span>
+                    <span>Sáng</span>
                   </>
                 ) : (
                   <>
                     <Moon className="h-3.5 w-3.5 text-slate-700" />
-                    <span className="hidden sm:inline">Tối</span>
+                    <span>Tối</span>
                   </>
                 )}
               </button>
@@ -827,7 +860,7 @@ export default function App() {
 
             {activeTab === 'overview' && (
               <section
-                aria-label="Giới thiệu DocuFlow Enterprise"
+                aria-label="Giới thiệu SyllabusAI"
                 className="relative flex flex-col justify-between gap-6 py-3 sm:py-6 lg:flex-row lg:items-end"
                 style={{ ...titleTiltStyle, ...glassStyle }}
               >
@@ -840,7 +873,7 @@ export default function App() {
                     </span>
                   </p>
                   <h1 className="glass-display-title text-[clamp(2.4rem,6vw,4.9rem)] leading-[1.1] tracking-[-0.02em]">
-                    DocuFlow Enterprise
+                    SyllabusAI
                   </h1>
                   <p className="glass-display-subtitle mt-2 max-w-2xl text-sm leading-relaxed sm:text-base">
                     Hệ thống tạo, đối chiếu trích dẫn và phê duyệt đề cương tự động dành cho Đại học Văn Lang &amp; Doanh nghiệp.
@@ -848,16 +881,14 @@ export default function App() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3 shrink-0">
-                  {userProfile.role !== 'viewer' && (
-                    <button
-                      type="button"
-                      onClick={handleCreateNewDocument}
-                      className="inline-flex items-center gap-2 rounded-full bg-[#0F9D81] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_12px_30px_rgba(15,157,129,0.4)] transition-all duration-150 hover:bg-[#0c856d] hover:-translate-y-0.5 whitespace-nowrap shrink-0"
-                    >
-                      <FilePlus2 className="h-4 w-4" />
-                      <span>Tạo Đề cương mới</span>
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={handleCreateNewDocument}
+                    className="inline-flex items-center gap-2 rounded-full bg-[#0F9D81] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_12px_30px_rgba(15,157,129,0.4)] transition-all duration-150 hover:bg-[#0c856d] hover:-translate-y-0.5 whitespace-nowrap shrink-0"
+                  >
+                    <FilePlus2 className="h-4 w-4" />
+                    <span>Tạo Đề cương mới</span>
+                  </button>
                 </div>
               </section>
             )}
@@ -935,13 +966,19 @@ export default function App() {
               )}
 
               {activeTab === 'llm' && (
-                <LlmSettingsPage
-                  user={userProfile}
-                  providerStatuses={providerStatuses}
-                  maxUploadMb={maxUploadMb}
-                  restoringDemo={restoringDemo}
-                  onRestoreDemoData={handleRestoreDemoData}
-                />
+                userProfile.role === 'admin' ? (
+                  <LlmSettingsPage
+                    user={userProfile}
+                    providerStatuses={providerStatuses}
+                    maxUploadMb={maxUploadMb}
+                    restoringDemo={restoringDemo}
+                    onRestoreDemoData={handleRestoreDemoData}
+                  />
+                ) : (
+                  <div className="df-glass rounded-2xl border p-6 text-sm text-slate-700 dark:text-slate-200">
+                    Mục <strong>Cấu hình Hệ thống</strong> chỉ dành cho tài khoản vai trò <strong>Quản trị viên</strong>.
+                  </div>
+                )
               )}
 
               {activeTab === 'profile' && (

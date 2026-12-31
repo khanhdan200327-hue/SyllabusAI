@@ -501,7 +501,7 @@ export function ProfilePage({
           </div>
         </div>
 
-        {/* Sub-page tabs: tuck Người dùng & Phân quyền inside Thông tin cá nhân (admin only) */}
+        {/* Sub-page tabs: keep Người dùng & Phân quyền inside Thông tin cá nhân (admin only) */}
         {isAdmin && (
           <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-900/10 pt-4 dark:border-white/12">
             <button
@@ -546,7 +546,7 @@ export function ProfilePage({
                 Hồ sơ cá nhân
               </h3>
               <p className="text-xs text-slate-600 dark:text-slate-300">
-                Họ tên và phòng ban được lưu trực tiếp trên tài khoản DocuFlow của bạn.
+                Họ tên và phòng ban được lưu trực tiếp trên tài khoản SyllabusAI của bạn.
               </p>
             </div>
           </div>

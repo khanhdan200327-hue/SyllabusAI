@@ -196,7 +196,7 @@ service cloud.firestore {
       allow get: if isValidId(userId) && isVerified() && (request.auth.uid == userId || isAdmin());
       allow list: if isAdmin();
 
-      // Self-registration: strictly defaults to 'viewer' unless bootstrap admin email
+      // Self-registration: defaults to 'editor' unless bootstrap admin email
       allow create: if isValidId(userId)
         && isVerified()
         && isValidUser(incoming())
@@ -210,7 +210,7 @@ service cloud.firestore {
           (request.auth.uid == userId
             && incoming().email == request.auth.token.email
             && incoming().status == 'active'
-            && (isBootstrapAdmin() ? incoming().role == 'admin' : incoming().role == 'viewer'))
+            && (isBootstrapAdmin() ? incoming().role == 'admin' : incoming().role == 'editor'))
         );
 
       // Update: Admin can change role/status/department; Owner can update displayName/department only
@@ -228,7 +228,7 @@ service cloud.firestore {
           (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'department', 'updatedAt', 'updatedBy']))
         );
 
-      allow delete: if false;
+      allow delete: if isValidId(userId) && isAdmin() && request.auth.uid != userId;
     }
 
     // --- Templates & Fixed Sections ---

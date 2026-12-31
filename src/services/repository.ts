@@ -23,6 +23,12 @@ import {
   DEMO_DOCUMENTS_SEED,
   type DemoDocumentSeed,
 } from '../lib/seedData.ts';
+import {
+  syncDeleteDocument,
+  syncDeleteUser,
+  syncPatchUser,
+  syncSaveDocument,
+} from '../utils/supabaseSyncClient.ts';
 import type {
   AuditLogRecord,
   BatchSaveMode,
@@ -112,7 +118,7 @@ export async function syncUserProfileOnSignIn(authUser: {
       uid: authUser.uid,
       email,
       displayName: (authUser.displayName || email.split('@')[0] || 'Người dùng').slice(0, 120),
-      role: isBootstrap ? 'admin' : 'viewer',
+      role: isBootstrap ? 'admin' : 'editor',
       status: 'active',
       department: isBootstrap ? 'Ban Quản trị Hệ thống' : 'Phòng Nghiệp vụ',
       createdAt: serverTimestamp(),
@@ -169,6 +175,15 @@ export async function updateUserRoleOrStatus(params: {
 
     await updateDoc(doc(db, 'users', params.targetUid), payload);
 
+    const supaPatch = await syncPatchUser(params.targetUid, {
+      ...(params.updates.role !== undefined ? { role: params.updates.role } : {}),
+      ...(params.updates.status !== undefined ? { status: params.updates.status } : {}),
+      ...(params.updates.department !== undefined ? { department: params.updates.department } : {}),
+    });
+    if (supaPatch.configured && !supaPatch.ok && supaPatch.error) {
+      throw new Error(supaPatch.error);
+    }
+
     await logAuditEvent({
       actor: params.actor,
       action: params.updates.role ? 'USER_ROLE_UPDATED' : 'USER_STATUS_UPDATED',
@@ -179,6 +194,92 @@ export async function updateUserRoleOrStatus(params: {
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function createOrInviteUser(params: {
+  actor: UserProfile;
+  email: string;
+  displayName: string;
+  role: UserRole;
+  department: string;
+}): Promise<UserProfile> {
+  const email = params.email.trim().toLowerCase().slice(0, 200);
+  const displayName = params.displayName.trim().slice(0, 120);
+  const department = params.department.trim().slice(0, 100);
+
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error('Địa chỉ email không hợp lệ.');
+  }
+  if (!displayName) {
+    throw new Error('Vui lòng nhập họ và tên người dùng.');
+  }
+
+  const existingSnap = await getDocs(
+    query(collection(db, 'users'), where('email', '==', email), limit(1))
+  );
+  if (!existingSnap.empty) {
+    throw new Error(`Email ${email} đã tồn tại trong danh sách người dùng.`);
+  }
+
+  const newUid = createSafeId('usr');
+  const path = `users/${newUid}`;
+  try {
+    await setDoc(doc(db, 'users', newUid), {
+      uid: newUid,
+      email,
+      displayName,
+      role: params.role,
+      status: 'active',
+      department,
+      createdAt: serverTimestamp(),
+      createdBy: params.actor.uid,
+      updatedAt: serverTimestamp(),
+      updatedBy: params.actor.uid,
+    });
+
+    await logAuditEvent({
+      actor: params.actor,
+      action: 'USER_INVITED',
+      entityType: 'user',
+      entityId: newUid,
+      entityName: email,
+      details: `Mời/thêm tài khoản ${displayName} (${email}) với vai trò ${params.role}${department ? `, phòng ban ${department}` : ''}`,
+    });
+
+    const createdSnap = await getDoc(doc(db, 'users', newUid));
+    return { ...(createdSnap.data() as UserProfile), uid: createdSnap.id };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteUserAccount(params: {
+  actor: UserProfile;
+  targetUid: string;
+  targetEmail: string;
+}): Promise<void> {
+  if (params.targetUid === params.actor.uid) {
+    throw new Error('Không thể tự xóa tài khoản đang đăng nhập.');
+  }
+  const path = `users/${params.targetUid}`;
+  try {
+    const supaDel = await syncDeleteUser(params.targetUid);
+    if (supaDel.configured && !supaDel.ok && supaDel.error) {
+      throw new Error(supaDel.error);
+    }
+    await deleteDoc(doc(db, 'users', params.targetUid));
+
+    await logAuditEvent({
+      actor: params.actor,
+      action: 'USER_DELETED',
+      entityType: 'user',
+      entityId: params.targetUid,
+      entityName: params.targetEmail,
+      details: `Xóa tài khoản ${params.targetEmail} khỏi hệ thống`,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 
@@ -627,6 +728,19 @@ export async function saveAutofillDocument(params: {
       tokenCount: params.tokenCount,
     });
 
+    void syncSaveDocument({
+      id: documentId,
+      template_id: params.templateId,
+      title: params.title,
+      status: 'draft',
+      version_number: nextVersion,
+      payload: {
+        sections: snapshot,
+        sourceFileName: params.sourceFileName || '',
+        modelUsed: params.modelUsed,
+      },
+    });
+
     return { documentId, versionNumber: nextVersion };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
@@ -961,6 +1075,7 @@ export async function deleteDocumentByAdmin(params: {
 }): Promise<void> {
   try {
     await deleteDoc(doc(db, 'documents', params.documentId));
+    void syncDeleteDocument(params.documentId);
     await logAuditEvent({
       actor: params.actor,
       action: 'DOCUMENT_DELETED',

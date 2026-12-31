@@ -5,14 +5,19 @@ import {
   getProviderStatuses,
   runAutofillAdapter,
   runBatchCycleUpdateAdapter,
+  runConsultAssistantAdapter,
   runDraftAssistantAdapter,
   runDraftAssistantTtsAdapter,
   runParseTemplateAdapter,
   runRewriteAdapter,
+  runSuggestTemplatesAdapter,
   runSupportChatAdapter,
 } from '../llm-adapters/index.ts';
 import { requireAuth } from '../middleware/auth.ts';
 import { extractCoverAndBodyFromFile } from '../services/coverExtractor.ts';
+import { handleAnalyzeTemplateImageRequest } from '../services/imageTemplateBuilder.ts';
+import { handleDraftPreExportRequest, handleFillStandardFormRequest } from '../services/preExportDrafter.ts';
+import { handleTtsRequest } from '../services/tts.ts';
 import {
   generateDocxBuffer,
   generatePdfBuffer,
@@ -91,6 +96,21 @@ const ExportRequestSchema = z.object({
   updatedAtFormatted: z.string().min(1).max(60),
   sourceFileName: z.string().max(500).optional(),
   sourceFiles: z.array(z.string().max(255)).max(20).optional(),
+  style: z.string().max(100).optional(),
+  docType: z.string().max(100).optional(),
+  domain: z.string().max(100).optional(),
+  accentColor: z.string().max(40).optional(),
+  organization: z.string().max(250).optional(),
+  superiorOrg: z.string().max(250).optional(),
+  docNumber: z.string().max(120).optional(),
+  recipientLine: z.string().max(300).optional(),
+  location: z.string().max(200).optional(),
+  dateLabel: z.string().max(100).optional(),
+  signer: z.string().max(200).optional(),
+  signerFullName: z.string().max(200).optional(),
+  stampImageDataUrl: z.string().max(4_000_000).optional(),
+  stampOffsetX: z.number().min(-120).max(120).optional(),
+  signatureImageDataUrl: z.string().max(4_000_000).optional(),
   coverImage: z
     .object({
       dataUrl: z.string().max(12_000_000),
@@ -239,6 +259,29 @@ apiRouter.post('/templates/parse-from-file', requireAuth, (req, res) => {
       res.status(400).json({ error: message });
     }
   });
+});
+
+// Suggest 6 diverse professional templates based on user description / topic
+apiRouter.post('/documents/suggest-templates', requireAuth, async (req, res) => {
+  try {
+    const topicDescription = String(req.body?.topicDescription || '').trim();
+    const filterKeyword = String(req.body?.filterKeyword || '').trim();
+    const model = String(req.body?.model || 'gemini-3.5-flash-lite').trim();
+    if (!topicDescription) {
+      res.status(400).json({ error: 'Vui lòng cung cấp mô tả chủ đề tài liệu.' });
+      return;
+    }
+    const templates = await runSuggestTemplatesAdapter({
+      topicDescription,
+      filterKeyword,
+      model,
+    });
+    res.json({ templates });
+  } catch (error) {
+    const msg =
+      error instanceof Error ? error.message : 'Không thể đề xuất mẫu tài liệu lúc này.';
+    res.status(502).json({ error: msg });
+  }
 });
 
 // Autofill fixed template sections via configured LLM adapter
@@ -466,143 +509,98 @@ apiRouter.post('/assistant/draft', requireAuth, async (req, res) => {
   }
 });
 
-const ttsCache = new Map<string, Buffer>();
+const ConsultAssistantRequestSchema = z.object({
+  message: z.string().min(1).max(4000),
+  language: z
+    .enum(['vi-VN', 'en-US', 'en-GB', 'ja-JP', 'ko-KR', 'zh-CN', 'fr-FR'])
+    .optional(),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'assistant']),
+        content: z.string().min(1).max(2000),
+      })
+    )
+    .max(8)
+    .optional(),
+  candidateTemplates: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(80),
+        code: z.string().max(24),
+        title: z.string().min(1).max(200),
+        domain: z.string().max(120),
+        description: z.string().max(240).optional(),
+      })
+    )
+    .max(40)
+    .default([]),
+});
 
-function cleanTtsText(input: string): string {
-  const cleaned = (input || '')
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/(^|\n)\s*-\s+/g, '$1')
-    .replace(/[*`#_]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (cleaned.length <= 240) return cleaned;
-  const slice = cleaned.slice(0, 240);
-  const match = slice.match(/^[\s\S]*[.!?。！？…](?=\s|$)/);
-  if (match && match[0].trim().length >= 20) {
-    return match[0].trim();
-  }
-  const lastSpace = slice.lastIndexOf(' ');
-  if (lastSpace >= 40) {
-    return slice.slice(0, lastSpace).trim();
-  }
-  return slice.trim();
-}
-
-function parseSampleRateFromMime(mimeType: string): number {
-  const match = mimeType.match(/rate=(\d+)/i);
-  if (match) {
-    const parsed = Number(match[1]);
-    if (Number.isFinite(parsed) && parsed >= 8000 && parsed <= 48000) {
-      return parsed;
-    }
-  }
-  return 24000;
-}
-
-apiRouter.post('/tts', requireAuth, async (req, res) => {
-  const { text, lang } = req.body || {};
-  if (!text || typeof text !== 'string') {
-    res.status(400).json({ error: 'Vui lòng cung cấp văn bản cần đọc.' });
-    return;
-  }
-  const cleanText = cleanTtsText(text);
-  if (!cleanText) {
-    res.status(400).json({ error: 'Văn bản đọc sau khi làm sạch bị rỗng.' });
-    return;
-  }
-  const normalizedLang = (lang || 'vi-VN').trim();
-  const cacheKey = `${normalizedLang}::${cleanText}`;
-
-  if (ttsCache.has(cacheKey)) {
-    const cachedBuf = ttsCache.get(cacheKey)!;
-    res.setHeader('Cache-Control', 'public, max-age=86400');
-    res.type('audio/wav').send(cachedBuf);
+apiRouter.post('/assistant/consult', requireAuth, async (req, res) => {
+  const rateKey = `consult:${(req as { user?: { uid?: string } }).user?.uid || req.ip || 'anon'}`;
+  if (!checkSupportRateLimit(rateKey)) {
+    res.status(429).json({
+      error: 'Bạn gửi yêu cầu hơi nhanh. Vui lòng đợi khoảng 1 phút rồi thử lại nhé.',
+    });
     return;
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    res.status(500).json({ error: 'Chưa cấu hình GEMINI_API_KEY trên máy chủ.' });
+  const parsed = ConsultAssistantRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Nội dung yêu cầu tư vấn không hợp lệ.' });
     return;
   }
 
   try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const ttsRes = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: cleanText }] }],
-        generationConfig: {
-          responseModalities: ['AUDIO'],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: { voiceName: 'Kore' },
-            },
-          },
-        },
-      }),
-      signal: AbortSignal.timeout(10000),
+    const result = await runConsultAssistantAdapter({
+      message: parsed.data.message,
+      history: parsed.data.history,
+      language: parsed.data.language,
+      candidateTemplates: parsed.data.candidateTemplates,
     });
-
-    if (!ttsRes.ok) {
-      const errText = await ttsRes.text();
-      res.status(502).json({ error: `Gemini TTS HTTP ${ttsRes.status}: ${errText.slice(0, 300)}` });
-      return;
-    }
-
-    const data = (await ttsRes.json()) as any;
-    const part = data?.candidates?.[0]?.content?.parts?.find((p: any) => p?.inlineData?.data);
-    const base64Data = part?.inlineData?.data;
-    const mimeType = String(part?.inlineData?.mimeType || '');
-
-    if (!base64Data) {
-      res.status(502).json({ error: 'Gemini TTS không trả về dữ liệu âm thanh inlineData.' });
-      return;
-    }
-
-    const raw = Buffer.from(base64Data, 'base64');
-    let wavBuf: Buffer;
-    if (
-      mimeType.toLowerCase().includes('wav') ||
-      (raw.length >= 4 && raw.subarray(0, 4).toString('ascii') === 'RIFF')
-    ) {
-      wavBuf = raw;
-    } else {
-      const rate = parseSampleRateFromMime(mimeType);
-      const numChannels = 1;
-      const bitsPerSample = 16;
-      const blockAlign = (numChannels * bitsPerSample) / 8;
-      const byteRate = rate * blockAlign;
-      const subchunk2Size = raw.length;
-      const header = Buffer.alloc(44);
-      header.write('RIFF', 0);
-      header.writeUInt32LE(36 + subchunk2Size, 4);
-      header.write('WAVE', 8);
-      header.write('fmt ', 12);
-      header.writeUInt32LE(16, 16);
-      header.writeUInt16LE(1, 20);
-      header.writeUInt16LE(numChannels, 22);
-      header.writeUInt32LE(rate, 24);
-      header.writeUInt32LE(byteRate, 28);
-      header.writeUInt16LE(blockAlign, 32);
-      header.writeUInt16LE(bitsPerSample, 34);
-      header.write('data', 36);
-      header.writeUInt32LE(subchunk2Size, 40);
-      wavBuf = Buffer.concat([header, raw]);
-    }
-
-    if (ttsCache.size >= 100) {
-      const firstKey = ttsCache.keys().next().value;
-      if (firstKey !== undefined) ttsCache.delete(firstKey);
-    }
-    ttsCache.set(cacheKey, wavBuf);
-
-    res.setHeader('Cache-Control', 'public, max-age=86400');
-    res.type('audio/wav').send(wavBuf);
-  } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
-    res.status(502).json({ error: detail });
+    res.json(result);
+  } catch (error) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : 'Không thể kết nối Trợ lý tư vấn AI lúc này. Vui lòng thử lại sau.';
+    res.status(502).json({ error: message });
   }
 });
+
+apiRouter.post('/templates/analyze-image', requireAuth, async (req, res) => {
+  const rateKey = `imgtpl:${(req as { user?: { uid?: string } }).user?.uid || req.ip || 'anon'}`;
+  if (!checkSupportRateLimit(rateKey)) {
+    res.status(429).json({
+      error: 'Bạn gửi yêu cầu phân tích ảnh hơi nhanh. Vui lòng đợi khoảng 1 phút rồi thử lại.',
+    });
+    return;
+  }
+  await handleAnalyzeTemplateImageRequest(req, res);
+});
+
+apiRouter.post('/templates/draft-pre-export', requireAuth, async (req, res) => {
+  const rateKey = `draftpre:${(req as { user?: { uid?: string } }).user?.uid || req.ip || 'anon'}`;
+  if (!checkSupportRateLimit(rateKey)) {
+    res.status(429).json({
+      error: 'Bạn gửi yêu cầu biên soạn hơi nhanh. Vui lòng đợi khoảng 1 phút rồi thử lại.',
+    });
+    return;
+  }
+  await handleDraftPreExportRequest(req, res);
+});
+
+apiRouter.post('/templates/fill-standard-form', requireAuth, async (req, res) => {
+  const rateKey = `fillstd:${(req as { user?: { uid?: string } }).user?.uid || req.ip || 'anon'}`;
+  if (!checkSupportRateLimit(rateKey)) {
+    res.status(429).json({
+      error: 'Bạn gửi yêu cầu điền biểu mẫu hơi nhanh. Vui lòng đợi khoảng 1 phút rồi thử lại.',
+    });
+    return;
+  }
+  await handleFillStandardFormRequest(req, res);
+});
+
+apiRouter.post('/tts', handleTtsRequest);
 

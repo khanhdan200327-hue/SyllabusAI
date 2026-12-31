@@ -1370,289 +1370,8 @@ export function BatchCycleUpdatePanel({
 
       {/* TOP 2-COLUMN CONFIGURATION: SELECTION + SHARED SOURCE INPUT */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-        {/* LEFT: Select saved documents & templates */}
-        <section className="lg:col-span-6 rounded-xl border border-slate-900/12 dark:border-white/16 bg-white/68 backdrop-blur-xl dark:bg-slate-950/42 p-5 space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-                <FileStack className="h-4 w-4 text-[#0F9D81] dark:text-emerald-300" />
-                1. Chọn bộ tài liệu &amp; biểu mẫu cần cập nhật
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
-                Tích chọn 1, nhiều hoặc tất cả đề cương / biểu mẫu từ Quản lý Đề cương và Quản lý Biểu mẫu.
-              </p>
-            </div>
-            <span className="inline-flex items-center rounded-md border border-[#0F9D81]/35 bg-[#0F9D81]/10 px-2.5 py-1 text-xs font-semibold text-[#0F2942] dark:text-emerald-200 tabular-nums whitespace-nowrap">
-              Đã chọn {selectedItems.length} bộ tài liệu
-            </span>
-          </div>
-
-          {/* Search + filters */}
-          <div className="space-y-2.5">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500 dark:text-slate-400" />
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Tìm theo tên bộ tài liệu, mã hồ sơ hoặc biểu mẫu..."
-                className="w-full rounded-md border border-slate-900/18 dark:border-white/22 bg-white/68 dark:bg-slate-950/42 pl-8 pr-3 py-2 text-xs text-slate-900 dark:text-white focus:border-[#0F2942] focus:outline-none"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              <select
-                value={sourceScope}
-                onChange={(e) => setSourceScope(e.target.value as 'all' | 'document' | 'template')}
-                aria-label="Lọc loại nguồn"
-                className="rounded-md border border-slate-900/18 dark:border-white/22 bg-white/68 dark:bg-slate-950/42 px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100"
-              >
-                <option value="all">Tất cả ({allItems.length})</option>
-                <option value="document">Đề cương đã lưu ({documents.length})</option>
-                <option value="template">Biểu mẫu ({templates.length})</option>
-              </select>
-
-              <select
-                value={yearFilter}
-                onChange={(e) => setYearFilter(e.target.value)}
-                aria-label="Lọc theo năm"
-                className="rounded-md border border-slate-900/18 dark:border-white/22 bg-white/68 dark:bg-slate-950/42 px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100"
-              >
-                <option value="all">Tất cả các năm</option>
-                {availableYears.map((y) => (
-                  <option key={y} value={y}>
-                    Năm {y}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                value={templateFilter}
-                onChange={(e) => setTemplateFilter(e.target.value)}
-                aria-label="Lọc theo biểu mẫu"
-                className="rounded-md border border-slate-900/18 dark:border-white/22 bg-white/68 dark:bg-slate-950/42 px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100"
-              >
-                <option value="all">Mọi biểu mẫu</option>
-                {templates.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Select all & Demo seed bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-y border-slate-900/10 dark:border-white/12 py-2">
-            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200 select-none">
-              <input
-                type="checkbox"
-                checked={allFilteredSelected}
-                onChange={toggleSelectAllFiltered}
-                disabled={filteredItems.length === 0}
-                className="h-3.5 w-3.5 rounded border-slate-400 accent-[#0F9D81]"
-              />
-              <span>
-                {allFilteredSelected
-                  ? `Bỏ chọn tất cả (${filteredItems.length})`
-                  : `Chọn tất cả đang hiển thị (${filteredItems.length})`}
-              </span>
-            </label>
-
-            <div className="flex items-center gap-2">
-              {selectedKeys.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedKeys([])}
-                  className="text-xs font-medium text-slate-600 dark:text-slate-300 hover:underline"
-                >
-                  Xóa chọn
-                </button>
-              )}
-              {missing2026DemoCount > 0 && seedingDemo && (
-                <span className="inline-flex items-center gap-1 text-[11px] text-[#0F9D81]">
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                  Đang nạp bộ mẫu...
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* List of selectable items */}
-          <div className="max-h-[380px] overflow-y-auto space-y-1.5 pr-1">
-            {filteredItems.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-slate-900/15 dark:border-white/16 py-8 text-center text-xs text-slate-600 dark:text-slate-400">
-                Không tìm thấy bộ tài liệu hoặc biểu mẫu nào khớp bộ lọc.
-              </div>
-            ) : (
-              filteredItems.map((item) => {
-                const checked = selectedKeys.includes(item.key);
-                const summaryOpen = Boolean(expandedSummaryKeys[item.key]);
-                const summaryLoading = Boolean(summaryLoadingKeys[item.key]);
-                const summaryError = summaryErrors[item.key];
-                const cachedPreview = previewCache[item.key];
-
-                return (
-                  <div
-                    key={item.key}
-                    className={`rounded-lg border px-3 py-2.5 transition-colors ${
-                      checked
-                        ? 'border-[#0F9D81]/60 bg-[#0F9D81]/8 dark:border-emerald-400/45 dark:bg-emerald-500/12'
-                        : 'border-slate-900/10 bg-white/40 hover:bg-white/68 dark:border-white/10 dark:bg-slate-950/30 dark:hover:bg-white/8'
-                    }`}
-                  >
-                    <div className="flex items-start gap-2.5">
-                      <label className="mt-0.5 flex cursor-pointer items-center shrink-0">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleItem(item.key)}
-                          aria-label={`Chọn ${item.title}`}
-                          className="h-4 w-4 rounded border-slate-400 accent-[#0F9D81]"
-                        />
-                      </label>
-
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-start gap-2.5 min-w-0">
-                            {coverMap[item.key] && (
-                              <div className="mt-0.5 h-10 w-14 shrink-0 overflow-hidden rounded border border-slate-900/12 bg-slate-900 dark:border-white/15">
-                                <img
-                                  src={coverMap[item.key].dataUrl}
-                                  alt=""
-                                  className={`h-full w-full object-cover ${getCoverObjectPositionClass(coverMap[item.key].position)}`}
-                                />
-                              </div>
-                            )}
-                            <label
-                              onClick={() => toggleItem(item.key)}
-                              className="cursor-pointer text-xs font-semibold text-slate-900 dark:text-white leading-snug"
-                            >
-                              {item.title}
-                            </label>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void handleOpenPreview(item);
-                            }}
-                            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-900/15 bg-white/75 px-2 py-1 text-[11px] font-medium text-[#0F2942] transition-colors hover:border-[#0F9D81]/60 hover:bg-white dark:border-white/18 dark:bg-white/10 dark:text-emerald-200 dark:hover:bg-white/18 whitespace-nowrap"
-                          >
-                            <Eye className="h-3 w-3" />
-                            Xem trước
-                          </button>
-                        </div>
-
-                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-600 dark:text-slate-300">
-                          <span
-                            className={`font-medium ${
-                              item.kind === 'template'
-                                ? 'text-indigo-700 dark:text-indigo-300'
-                                : 'text-[#0F9D81] dark:text-emerald-300'
-                            }`}
-                          >
-                            {item.kind === 'template' ? 'Biểu mẫu' : 'Đề cương'}
-                          </span>
-                          {item.code && <span className="font-mono">{item.code}</span>}
-                          {item.year && <span className="font-medium">· Năm {item.year}</span>}
-                          <span>· {item.sectionCount} mục</span>
-                          <span>· {item.statusLabel}</span>
-                          {voiceUpdatedDocKeys[item.key] && (
-                            <span className="rounded bg-amber-300/80 px-1.5 py-0.5 text-[10px] font-semibold text-slate-950">
-                              Vừa sửa chi tiết
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="mt-1.5">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void handleToggleSummary(item);
-                            }}
-                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0F9D81] hover:underline dark:text-emerald-300"
-                          >
-                            {summaryOpen ? (
-                              <>
-                                <ChevronUp className="h-3 w-3" /> Ẩn tóm tắt
-                              </>
-                            ) : (
-                              <>
-                                <ChevronDown className="h-3 w-3" /> Mở tóm tắt
-                              </>
-                            )}
-                          </button>
-                        </div>
-
-                        {summaryOpen && (
-                          <div className="mt-2 rounded-md border border-slate-900/10 bg-white/60 p-2.5 text-[11px] dark:border-white/12 dark:bg-slate-950/48">
-                            {summaryLoading ? (
-                              <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
-                                <Loader2 className="h-3 w-3 animate-spin text-[#0F9D81]" />
-                                Đang tải tóm tắt các mục...
-                              </div>
-                            ) : summaryError ? (
-                              <p className="text-red-700 dark:text-rose-300">{summaryError}</p>
-                            ) : cachedPreview && cachedPreview.sections.length > 0 ? (
-                              <ul className="space-y-1.5">
-                                {cachedPreview.sections.map((sec) => {
-                                  const excerpt = getFirstLineExcerpt(sec.content);
-                                  const segs = splitHighlightedSegments(excerpt, voiceChangedTerms);
-                                  return (
-                                    <li key={sec.id} className="leading-snug">
-                                      <div className="font-semibold text-slate-900 dark:text-slate-100">
-                                        {sec.order}. {sec.title}
-                                      </div>
-                                      <div className="truncate text-slate-600 dark:text-slate-300">
-                                        {segs.map((seg, si) =>
-                                          seg.highlighted ? (
-                                            <mark
-                                              key={si}
-                                              className="rounded bg-amber-300/85 px-0.5 font-semibold text-slate-950"
-                                            >
-                                              {seg.text}
-                                            </mark>
-                                          ) : (
-                                            <span key={si}>{seg.text}</span>
-                                          )
-                                        )}
-                                      </div>
-                                    </li>
-                                  );
-                                })}
-                              </ul>
-                            ) : (
-                              <span className="italic text-slate-500 dark:text-slate-400">
-                                Chưa có mục nào để tóm tắt.
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </section>
-
-        {/* RIGHT: Shared new-cycle input & options (Accordion sections with localStorage persistence) */}
-        <section className="lg:col-span-6 rounded-xl border border-slate-900/12 dark:border-white/16 bg-white/68 backdrop-blur-xl dark:bg-slate-950/42 p-5 space-y-3">
-          <div>
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
-              <FileUp className="h-4 w-4 text-[#0F9D81] dark:text-emerald-300" />
-              2. Nguồn nội dung mới &amp; thiết lập chu kỳ
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
-              Nội dung này sẽ được dùng chung để đối chiếu và cập nhật cho mọi tài liệu đã tích chọn.
-            </p>
-          </div>
-
-          {/* Accordion 0: Quả cầu tròn mây AI giọng nói & soạn thảo (mặc định mở sẵn) */}
+        {/* LEFT COLUMN: Accordion Trợ lý AI giọng nói & Chọn bộ tài liệu */}
+        <div className="lg:col-span-6 space-y-4">
           <InlineCloudOrbAssistant
             title="Trợ lý AI giọng nói & soạn thảo"
             modeLabel={`Cập nhật từ bộ tài liệu có sẵn (${selectedItems.length} tài liệu)`}
@@ -1952,6 +1671,291 @@ export function BatchCycleUpdatePanel({
             }}
           />
 
+          {/* 1. Chọn bộ tài liệu & biểu mẫu cần cập nhật */}
+          <section className="rounded-xl border border-slate-900/12 dark:border-white/16 bg-white/68 backdrop-blur-xl dark:bg-slate-950/42 p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                <FileStack className="h-4 w-4 text-[#0F9D81] dark:text-emerald-300" />
+                1. Chọn bộ tài liệu &amp; biểu mẫu cần cập nhật
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                Tích chọn 1, nhiều hoặc tất cả đề cương / biểu mẫu từ Quản lý Đề cương và Quản lý Biểu mẫu.
+              </p>
+            </div>
+            <span className="inline-flex items-center rounded-md border border-[#0F9D81]/35 bg-[#0F9D81]/10 px-2.5 py-1 text-xs font-semibold text-[#0F2942] dark:text-emerald-200 tabular-nums whitespace-nowrap">
+              Đã chọn {selectedItems.length} bộ tài liệu
+            </span>
+          </div>
+
+          {/* Search + filters */}
+          <div className="space-y-2.5">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500 dark:text-slate-400" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Tìm theo tên bộ tài liệu, mã hồ sơ hoặc biểu mẫu..."
+                className="w-full rounded-md border border-slate-900/18 dark:border-white/22 bg-white/68 dark:bg-slate-950/42 pl-8 pr-3 py-2 text-xs text-slate-900 dark:text-white focus:border-[#0F2942] focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <select
+                value={sourceScope}
+                onChange={(e) => setSourceScope(e.target.value as 'all' | 'document' | 'template')}
+                aria-label="Lọc loại nguồn"
+                className="rounded-md border border-slate-900/18 dark:border-white/22 bg-white/68 dark:bg-slate-950/42 px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100"
+              >
+                <option value="all">Tất cả ({allItems.length})</option>
+                <option value="document">Đề cương đã lưu ({documents.length})</option>
+                <option value="template">Biểu mẫu ({templates.length})</option>
+              </select>
+
+              <select
+                value={yearFilter}
+                onChange={(e) => setYearFilter(e.target.value)}
+                aria-label="Lọc theo năm"
+                className="rounded-md border border-slate-900/18 dark:border-white/22 bg-white/68 dark:bg-slate-950/42 px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100"
+              >
+                <option value="all">Tất cả các năm</option>
+                {availableYears.map((y) => (
+                  <option key={y} value={y}>
+                    Năm {y}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={templateFilter}
+                onChange={(e) => setTemplateFilter(e.target.value)}
+                aria-label="Lọc theo biểu mẫu"
+                className="rounded-md border border-slate-900/18 dark:border-white/22 bg-white/68 dark:bg-slate-950/42 px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100"
+              >
+                <option value="all">Mọi biểu mẫu</option>
+                {templates.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Select all & Demo seed bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-y border-slate-900/10 dark:border-white/12 py-2">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200 select-none">
+              <input
+                type="checkbox"
+                checked={allFilteredSelected}
+                onChange={toggleSelectAllFiltered}
+                disabled={filteredItems.length === 0}
+                className="h-3.5 w-3.5 rounded border-slate-400 accent-[#0F9D81]"
+              />
+              <span>
+                {allFilteredSelected
+                  ? `Bỏ chọn tất cả (${filteredItems.length})`
+                  : `Chọn tất cả đang hiển thị (${filteredItems.length})`}
+              </span>
+            </label>
+
+            <div className="flex items-center gap-2">
+              {selectedKeys.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedKeys([])}
+                  className="text-xs font-medium text-slate-600 dark:text-slate-300 hover:underline"
+                >
+                  Xóa chọn
+                </button>
+              )}
+              {missing2026DemoCount > 0 && seedingDemo && (
+                <span className="inline-flex items-center gap-1 text-[11px] text-[#0F9D81]">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  Đang nạp bộ mẫu...
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* List of selectable items */}
+          <div className="max-h-[380px] overflow-y-auto space-y-1.5 pr-1">
+            {filteredItems.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-slate-900/15 dark:border-white/16 py-8 text-center text-xs text-slate-600 dark:text-slate-400">
+                Không tìm thấy bộ tài liệu hoặc biểu mẫu nào khớp bộ lọc.
+              </div>
+            ) : (
+              filteredItems.map((item) => {
+                const checked = selectedKeys.includes(item.key);
+                const summaryOpen = Boolean(expandedSummaryKeys[item.key]);
+                const summaryLoading = Boolean(summaryLoadingKeys[item.key]);
+                const summaryError = summaryErrors[item.key];
+                const cachedPreview = previewCache[item.key];
+
+                return (
+                  <div
+                    key={item.key}
+                    className={`rounded-lg border px-3 py-2.5 transition-colors ${
+                      checked
+                        ? 'border-[#0F9D81]/60 bg-[#0F9D81]/8 dark:border-emerald-400/45 dark:bg-emerald-500/12'
+                        : 'border-slate-900/10 bg-white/40 hover:bg-white/68 dark:border-white/10 dark:bg-slate-950/30 dark:hover:bg-white/8'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <label className="mt-0.5 flex cursor-pointer items-center shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleItem(item.key)}
+                          aria-label={`Chọn ${item.title}`}
+                          className="h-4 w-4 rounded border-slate-400 accent-[#0F9D81]"
+                        />
+                      </label>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            {coverMap[item.key] && (
+                              <div className="mt-0.5 h-10 w-14 shrink-0 overflow-hidden rounded border border-slate-900/12 bg-slate-900 dark:border-white/15">
+                                <img
+                                  src={coverMap[item.key].dataUrl}
+                                  alt=""
+                                  className={`h-full w-full object-cover ${getCoverObjectPositionClass(coverMap[item.key].position)}`}
+                                />
+                              </div>
+                            )}
+                            <label
+                              onClick={() => toggleItem(item.key)}
+                              className="cursor-pointer text-xs font-semibold text-slate-900 dark:text-white leading-snug"
+                            >
+                              {item.title}
+                            </label>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleOpenPreview(item);
+                            }}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-900/15 bg-white/75 px-2 py-1 text-[11px] font-medium text-[#0F2942] transition-colors hover:border-[#0F9D81]/60 hover:bg-white dark:border-white/18 dark:bg-white/10 dark:text-emerald-200 dark:hover:bg-white/18 whitespace-nowrap"
+                          >
+                            <Eye className="h-3 w-3" />
+                            Xem trước
+                          </button>
+                        </div>
+
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+                          <span
+                            className={`font-medium ${
+                              item.kind === 'template'
+                                ? 'text-indigo-700 dark:text-indigo-300'
+                                : 'text-[#0F9D81] dark:text-emerald-300'
+                            }`}
+                          >
+                            {item.kind === 'template' ? 'Biểu mẫu' : 'Đề cương'}
+                          </span>
+                          {item.code && <span className="font-mono">{item.code}</span>}
+                          {item.year && <span className="font-medium">· Năm {item.year}</span>}
+                          <span>· {item.sectionCount} mục</span>
+                          <span>· {item.statusLabel}</span>
+                          {voiceUpdatedDocKeys[item.key] && (
+                            <span className="rounded bg-amber-300/80 px-1.5 py-0.5 text-[10px] font-semibold text-slate-950">
+                              Vừa sửa chi tiết
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="mt-1.5">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleToggleSummary(item);
+                            }}
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0F9D81] hover:underline dark:text-emerald-300"
+                          >
+                            {summaryOpen ? (
+                              <>
+                                <ChevronUp className="h-3 w-3" /> Ẩn tóm tắt
+                              </>
+                            ) : (
+                              <>
+                                <ChevronDown className="h-3 w-3" /> Mở tóm tắt
+                              </>
+                            )}
+                          </button>
+                        </div>
+
+                        {summaryOpen && (
+                          <div className="mt-2 rounded-md border border-slate-900/10 bg-white/60 p-2.5 text-[11px] dark:border-white/12 dark:bg-slate-950/48">
+                            {summaryLoading ? (
+                              <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+                                <Loader2 className="h-3 w-3 animate-spin text-[#0F9D81]" />
+                                Đang tải tóm tắt các mục...
+                              </div>
+                            ) : summaryError ? (
+                              <p className="text-red-700 dark:text-rose-300">{summaryError}</p>
+                            ) : cachedPreview && cachedPreview.sections.length > 0 ? (
+                              <ul className="space-y-1.5">
+                                {cachedPreview.sections.map((sec) => {
+                                  const excerpt = getFirstLineExcerpt(sec.content);
+                                  const segs = splitHighlightedSegments(excerpt, voiceChangedTerms);
+                                  return (
+                                    <li key={sec.id} className="leading-snug">
+                                      <div className="font-semibold text-slate-900 dark:text-slate-100">
+                                        {sec.order}. {sec.title}
+                                      </div>
+                                      <div className="truncate text-slate-600 dark:text-slate-300">
+                                        {segs.map((seg, si) =>
+                                          seg.highlighted ? (
+                                            <mark
+                                              key={si}
+                                              className="rounded bg-amber-300/85 px-0.5 font-semibold text-slate-950"
+                                            >
+                                              {seg.text}
+                                            </mark>
+                                          ) : (
+                                            <span key={si}>{seg.text}</span>
+                                          )
+                                        )}
+                                      </div>
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                            ) : (
+                              <span className="italic text-slate-500 dark:text-slate-400">
+                                Chưa có mục nào để tóm tắt.
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </section>
+        </div>
+
+        {/* RIGHT: Shared new-cycle input & options (Accordion sections with localStorage persistence) */}
+        <section className="lg:col-span-6 rounded-xl border border-slate-900/12 dark:border-white/16 bg-white/68 backdrop-blur-xl dark:bg-slate-950/42 p-5 space-y-3">
+          <div>
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+              <FileUp className="h-4 w-4 text-[#0F9D81] dark:text-emerald-300" />
+              2. Nguồn nội dung mới &amp; thiết lập chu kỳ
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+              Nội dung này sẽ được dùng chung để đối chiếu và cập nhật cho mọi tài liệu đã tích chọn.
+            </p>
+          </div>
+
+          {/* Accordion: Thiết lập năm / chu kỳ & Mô hình AI (đặt tại đầu cột phải) */}
+
           {/* Accordion 1: Thiết lập năm / chu kỳ & Mô hình AI */}
           <div className="rounded-lg border border-slate-900/12 bg-white/55 dark:border-white/14 dark:bg-slate-900/55 overflow-hidden">
             <button
@@ -2109,11 +2113,6 @@ export function BatchCycleUpdatePanel({
                       </span>
                     )}
                   </button>
-                </div>
-
-                <div className="rounded-md border border-slate-900/10 bg-white/40 px-3 py-2 text-[11px] leading-relaxed text-slate-600 dark:border-white/10 dark:bg-slate-950/30 dark:text-slate-300">
-                  <strong className="text-slate-800 dark:text-slate-100">Thứ tự ưu tiên khi chạy:</strong>{' '}
-                  (1) Bảng trường / sửa trực tiếp trong Xem trước → (2) Tệp đính kèm (.docx, .pdf, .txt) → (3) Văn bản dán tay. Mọi chi tiết không có trong 3 nguồn sẽ được giữ nguyên 100%.
                 </div>
 
                 {inputTab === 'fields' ? (

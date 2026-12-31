@@ -3,7 +3,23 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import multer from 'multer';
 import { apiRouter } from './server/routes/api.ts';
+import { requireAuth } from './server/middleware/auth.ts';
+import { handleFetchImageRequest } from './server/services/imageTemplateBuilder.ts';
+import { handleTtsRequest } from './server/services/tts.ts';
+import {
+  MAX_GUIDE_UPLOAD_BYTES,
+  handleDeleteDocument,
+  handleDeleteGuideImage,
+  handleDeleteTemplate,
+  handleDeleteUser,
+  handlePatchUser,
+  handlePutGuideImage,
+  handleSaveDocument,
+  handleSyncBootstrap,
+  handleUpsertTemplate,
+} from './server/supabaseSync.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -23,14 +39,80 @@ function resolvePort(): number {
 }
 
 const PORT = resolvePort();
-const distCandidates = [path.resolve(__dirname, 'dist'), __dirname];
-const resolvedDistDir = distCandidates.find(
-  (dir) =>
-    fs.existsSync(path.join(dir, 'index.html')) &&
-    fs.existsSync(path.join(dir, 'assets'))
-);
-const useViteDevMiddleware =
-  process.env.VITE_DEV_MIDDLEWARE === '1' || !resolvedDistDir;
+const primaryDistDir = path.resolve(__dirname, 'dist');
+const distCandidates = [primaryDistDir, __dirname];
+
+function findResolvedDistDir(): string | undefined {
+  return distCandidates.find(
+    (dir) =>
+      fs.existsSync(path.join(dir, 'index.html')) &&
+      fs.existsSync(path.join(dir, 'assets'))
+  );
+}
+
+const WAIT_FOR_BUILD_HTML = `<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="refresh" content="3" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Đang khởi tạo ứng dụng...</title>
+    <style>
+      body { margin: 0; font-family: system-ui, -apple-system, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; background: #f8fafc; color: #0f172a; }
+      .box { text-align: center; padding: 24px 28px; border-radius: 12px; background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 4px 20px rgba(15, 23, 42, 0.06); }
+      .spinner { width: 28px; height: 28px; margin: 0 auto 12px; border: 3px solid #e2e8f0; border-top-color: #0f2942; border-radius: 50%; animation: spin 0.9s linear infinite; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+  </head>
+  <body>
+    <div class="box">
+      <div class="spinner"></div>
+      <div style="font-weight: 600; font-size: 15px;">Hệ thống đang cập nhật bản dựng giao diện...</div>
+      <div style="font-size: 13px; color: #64748b; margin-top: 6px;">Trang sẽ tự động tải lại sau 3 giây.</div>
+    </div>
+  </body>
+</html>`;
+
+let activeBuildPromise: Promise<void> | null = null;
+function triggerViteBuildOnce(): Promise<void> {
+  if (activeBuildPromise) return activeBuildPromise;
+  activeBuildPromise = (async () => {
+    try {
+      const { build } = await import('vite');
+      console.log('dist/index.html missing — running vite build...');
+      await build({ root: __dirname });
+      console.log('vite build completed successfully.');
+    } catch (err) {
+      console.error('vite build failed:', err);
+    } finally {
+      activeBuildPromise = null;
+    }
+  })();
+  return activeBuildPromise;
+}
+
+function sendIndexOrWaitPage(res: express.Response, distDir: string): void {
+  const indexPath = path.join(distDir, 'index.html');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  if (!fs.existsSync(indexPath)) {
+    void triggerViteBuildOnce();
+    res.status(503).type('html').send(WAIT_FOR_BUILD_HTML);
+    return;
+  }
+  res.sendFile(indexPath, (err) => {
+    if (err && !res.headersSent) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+        void triggerViteBuildOnce();
+        res.status(503).type('html').send(WAIT_FOR_BUILD_HTML);
+        return;
+      }
+      res.status(500).type('html').send(WAIT_FOR_BUILD_HTML);
+    }
+  });
+}
+
+let resolvedDistDir = findResolvedDistDir();
+const useViteDevMiddleware = process.env.VITE_DEV_MIDDLEWARE === '1';
 
 async function startServer() {
   const app = express();
@@ -45,6 +127,42 @@ async function startServer() {
   });
 
   app.use(express.json({ limit: '16mb' }));
+  app.post('/api/tts', handleTtsRequest);
+  app.post('/api/fetch-image', requireAuth, handleFetchImageRequest);
+
+  const guideUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: MAX_GUIDE_UPLOAD_BYTES, files: 1 },
+  });
+  const optionalGuideUpload: express.RequestHandler = (req, res, next) => {
+    if (req.is('multipart/form-data')) {
+      guideUpload.single('file')(req, res, (err) => {
+        if (err) {
+          const msg =
+            err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE'
+              ? 'Kích thước ảnh hướng dẫn vượt quá giới hạn tối đa 10 MB.'
+              : 'Không thể xử lý tệp ảnh tải lên.';
+          res.status(400).json({ error: msg });
+          return;
+        }
+        next();
+      });
+      return;
+    }
+    next();
+  };
+
+  // Multi-user Supabase sync endpoints (mounted BEFORE SPA fallback *)
+  app.get('/api/sync/bootstrap', requireAuth, handleSyncBootstrap);
+  app.post('/api/templates', requireAuth, handleUpsertTemplate);
+  app.delete('/api/templates/:id', requireAuth, handleDeleteTemplate);
+  app.put('/api/guides/:guideKey', requireAuth, optionalGuideUpload, handlePutGuideImage);
+  app.delete('/api/guides/:guideKey', requireAuth, handleDeleteGuideImage);
+  app.post('/api/documents', requireAuth, handleSaveDocument);
+  app.delete('/api/documents/:id', requireAuth, handleDeleteDocument);
+  app.patch('/api/users/:id', requireAuth, handlePatchUser);
+  app.delete('/api/users/:id', requireAuth, handleDeleteUser);
+
   app.use('/api', apiRouter);
 
   if (useViteDevMiddleware) {
@@ -125,8 +243,13 @@ export class ErrorOverlay extends HTMLElement {}
     });
 
     app.use(vite.middlewares);
-  } else if (resolvedDistDir) {
-    const assetsDir = path.join(resolvedDistDir, 'assets');
+  } else {
+    if (!resolvedDistDir) {
+      await triggerViteBuildOnce();
+      resolvedDistDir = findResolvedDistDir();
+    }
+    const serveDistDir = resolvedDistDir || primaryDistDir;
+    const assetsDir = path.join(serveDistDir, 'assets');
     app.use(
       '/assets',
       express.static(assetsDir, {
@@ -139,7 +262,7 @@ export class ErrorOverlay extends HTMLElement {}
       }
     );
     app.use(
-      express.static(resolvedDistDir, {
+      express.static(serveDistDir, {
         maxAge: '1d',
         etag: true,
         index: false,
@@ -151,8 +274,8 @@ export class ErrorOverlay extends HTMLElement {}
       })
     );
     app.get('*', (_req, res) => {
-      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-      res.sendFile(path.join(resolvedDistDir, 'index.html'));
+      const currentDir = findResolvedDistDir() || serveDistDir;
+      sendIndexOrWaitPage(res, currentDir);
     });
   }
 
@@ -161,12 +284,12 @@ export class ErrorOverlay extends HTMLElement {}
       ? 'Vite dev middleware'
       : `dist bundle (${resolvedDistDir})`;
     console.log(
-      `DocuFlow Enterprise server listening on http://localhost:${PORT} [${modeLabel}]`
+      `SyllabusAI server listening on http://localhost:${PORT} [${modeLabel}]`
     );
   });
 }
 
 startServer().catch((error) => {
-  console.error('Failed to start DocuFlow Enterprise server:', error);
+  console.error('Failed to start SyllabusAI server:', error);
   process.exit(1);
 });

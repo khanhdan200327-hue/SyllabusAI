@@ -325,20 +325,16 @@ export function OverviewPage({
                 Chưa có đề cương nào
               </p>
               <p className="mt-1 text-xs text-slate-600 dark:text-white/65">
-                {canEdit
-                  ? 'Tạo đề cương đầu tiên từ văn bản, file .docx, .pdf hoặc .txt.'
-                  : 'Chưa có đề cương đã phê duyệt để hiển thị.'}
+                Tạo đề cương đầu tiên từ văn bản, file .docx, .pdf hoặc .txt.
               </p>
-              {canEdit && (
-                <button
-                  type="button"
-                  onClick={onCreateNewDocument}
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#0F9D81] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0D8A72]"
-                >
-                  <FilePlus2 className="h-3.5 w-3.5" />
-                  Tạo đề cương mới
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={onCreateNewDocument}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#0F9D81] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0D8A72]"
+              >
+                <FilePlus2 className="h-3.5 w-3.5" />
+                Tạo đề cương mới
+              </button>
             </div>
           ) : (
             <ul className="divide-y divide-slate-900/10 dark:divide-white/12">

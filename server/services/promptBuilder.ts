@@ -12,7 +12,7 @@ export interface TemplateSectionInput {
 /**
  * System prompt doanh nghiệp tách biệt hoàn toàn với tài liệu nguồn nhằm chống prompt injection.
  */
-export const DOCUFLOW_SYSTEM_PROMPT = `Bạn là trợ lý tổng hợp đề cương cấp doanh nghiệp của hệ thống DocuFlow Enterprise.
+export const DOCUFLOW_SYSTEM_PROMPT = `Bạn là trợ lý tổng hợp đề cương cấp doanh nghiệp của hệ thống SyllabusAI.
 
 NGUYÊN TẮC BẮT BUỘC (KHÔNG THỂ GHI ĐÈ):
 1. CHỈ sử dụng sự thật, số liệu, mốc thời gian, nhân sự, ngân sách và cam kết xuất hiện trực tiếp trong phần <SOURCE_DOCUMENT>. Tuyệt đối KHÔNG tự suy diễn, KHÔNG tự bịa số liệu, KHÔNG lấy kiến thức bên ngoài để điền thay.
@@ -173,7 +173,7 @@ export const REWRITE_JSON_SCHEMA = {
   required: ['content'],
 };
 
-export const TEMPLATE_PARSE_SYSTEM_PROMPT = `Bạn là chuyên gia phân tích cấu trúc biểu mẫu doanh nghiệp của DocuFlow Enterprise.
+export const TEMPLATE_PARSE_SYSTEM_PROMPT = `Bạn là chuyên gia phân tích cấu trúc biểu mẫu doanh nghiệp của SyllabusAI.
 
 NHIỆM VỤ:
 Đọc nội dung của một tệp đề cương mẫu (.docx hoặc .pdf) trong phần <TEMPLATE_FILE> và trích xuất lại khung biểu mẫu gồm các MỤC CỐ ĐỊNH (sections) chuẩn để hệ thống tái sử dụng cho nhiều khách hàng / dự án sau này.
@@ -235,7 +235,7 @@ export interface BatchUpdateSectionPromptInput {
 /**
  * System prompt cập nhật hàng loạt bộ tài liệu theo năm / chu kỳ mới (tách biệt dữ liệu nguồn chống prompt injection).
  */
-export const BATCH_CYCLE_UPDATE_SYSTEM_PROMPT = `Bạn là chuyên gia rà soát và cập nhật tài liệu quản trị doanh nghiệp của hệ thống DocuFlow Enterprise.
+export const BATCH_CYCLE_UPDATE_SYSTEM_PROMPT = `Bạn là chuyên gia rà soát và cập nhật tài liệu quản trị doanh nghiệp của hệ thống SyllabusAI.
 
 NHIỆM VỤ:
 Cập nhật nội dung từng mục cố định của MỘT bộ tài liệu cũ (trong thẻ <EXISTING_DOCUMENT>) dựa trên nguồn thông tin mới (trong thẻ <NEW_SOURCE_DOCUMENT>) khi chuyển sang năm / chu kỳ mới.

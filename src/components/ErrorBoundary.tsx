@@ -3,10 +3,22 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 interface State {
   hasError: boolean;
   message: string;
+  isReloading: boolean;
+}
+
+const CHUNK_RELOAD_FLAG = 'chunk_reload_once';
+
+function isDynamicImportError(message: string): boolean {
+  const m = message || '';
+  return (
+    m.includes('Failed to fetch dynamically imported module') ||
+    m.includes('Importing a module script failed')
+  );
 }
 
 export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
-  state: State = { hasError: false, message: '' };
+  state: State = { hasError: false, message: '', isReloading: false };
+  private clearFlagTimer: number | null = null;
 
   static getDerivedStateFromError(error: unknown): State {
     const message =
@@ -15,22 +27,73 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
         : typeof error === 'string' && error
           ? error
           : 'Đã xảy ra lỗi hiển thị không mong muốn.';
+
+    if (isDynamicImportError(message)) {
+      try {
+        if (window.sessionStorage.getItem(CHUNK_RELOAD_FLAG) !== '1') {
+          window.sessionStorage.setItem(CHUNK_RELOAD_FLAG, '1');
+          return {
+            hasError: true,
+            message,
+            isReloading: true,
+          };
+        }
+      } catch {
+        // Bỏ qua nếu trình duyệt chặn sessionStorage
+      }
+    }
+
     return {
       hasError: true,
       message,
+      isReloading: false,
     };
+  }
+
+  componentDidMount() {
+    this.clearFlagTimer = window.setTimeout(() => {
+      try {
+        if (!this.state.hasError) {
+          window.sessionStorage.removeItem(CHUNK_RELOAD_FLAG);
+        }
+      } catch {
+        // ignore
+      }
+    }, 5000);
+  }
+
+  componentWillUnmount() {
+    if (this.clearFlagTimer !== null) {
+      window.clearTimeout(this.clearFlagTimer);
+      this.clearFlagTimer = null;
+    }
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
     console.error('UI ErrorBoundary caught:', error, info.componentStack);
+    const msg =
+      error instanceof Error && error.message
+        ? error.message
+        : typeof error === 'string'
+          ? error
+          : '';
+    if (this.state.isReloading && isDynamicImportError(msg)) {
+      window.location.reload();
+    }
   }
 
   private handleReload = () => {
+    try {
+      window.sessionStorage.removeItem(CHUNK_RELOAD_FLAG);
+    } catch {
+      // ignore
+    }
     window.location.reload();
   };
 
   private handleClearLocalStorage = () => {
     try {
+      window.sessionStorage.removeItem(CHUNK_RELOAD_FLAG);
       window.localStorage.clear();
     } catch {
       // Bỏ qua nếu trình duyệt hạn chế truy cập localStorage
@@ -40,6 +103,13 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
 
   render() {
     if (!this.state.hasError) return this.props.children;
+    if (this.state.isReloading) {
+      return (
+        <div className="flex min-h-screen items-center justify-center bg-[#05080d] p-6 text-slate-200">
+          <p className="text-sm font-medium">Đang cập nhật phiên bản mới, vui lòng chờ giây lát...</p>
+        </div>
+      );
+    }
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#05080d] p-6 text-slate-100">
         <div className="w-full max-w-lg rounded-2xl border border-white/15 bg-slate-950/90 p-6 shadow-[0_20px_50px_rgba(0,0,0,0.65)]">

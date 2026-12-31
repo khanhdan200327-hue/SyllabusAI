@@ -104,7 +104,7 @@ function makeWelcomeMessage(userName?: string): ChatMessage {
   return {
     id: 'welcome',
     role: 'assistant',
-    content: `${greeting} Mình là trợ lý chăm sóc khách hàng của **DocuFlow Enterprise**.\n\nBạn có thắc mắc gì về cách tạo đề cương, nạp file Word mẫu, đối chiếu trích dẫn, phân quyền hay đổi logo/slide sảnh thì cứ hỏi mình nhé!`,
+    content: `${greeting} Mình là trợ lý chăm sóc khách hàng của **SyllabusAI**.\n\nBạn có thắc mắc gì về cách tạo đề cương, nạp file Word mẫu, đối chiếu trích dẫn, phân quyền hay đổi logo/slide sảnh thì cứ hỏi mình nhé!`,
   };
 }
 
@@ -202,7 +202,7 @@ export function SupportChatbot({ currentTabLabel, userName }: SupportChatbotProp
       {/* Chat Drawer */}
       {open && (
         <section
-          aria-label="Hộp thoại chăm sóc khách hàng DocuFlow"
+          aria-label="Hộp thoại chăm sóc khách hàng SyllabusAI"
           className="df-glass flex h-[540px] max-h-[calc(100svh-6rem)] w-[calc(100vw-2.25rem)] flex-col overflow-hidden rounded-2xl border shadow-[0_24px_64px_rgba(0,0,0,0.45)] sm:w-[392px]"
         >
           {/* Header */}
@@ -213,7 +213,7 @@ export function SupportChatbot({ currentTabLabel, userName }: SupportChatbotProp
               </div>
               <div className="min-w-0 leading-tight">
                 <div className="truncate font-display text-sm font-bold">
-                  Hỗ trợ DocuFlow
+                  Hỗ trợ SyllabusAI
                 </div>
                 <div className="truncate text-[11px] text-white/85">
                   Đang mở: {currentTabLabel}
@@ -344,7 +344,7 @@ export function SupportChatbot({ currentTabLabel, userName }: SupportChatbotProp
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
-        aria-label={open ? 'Đóng trợ lý hỗ trợ DocuFlow' : 'Mở trợ lý hỗ trợ DocuFlow'}
+        aria-label={open ? 'Đóng trợ lý hỗ trợ SyllabusAI' : 'Mở trợ lý hỗ trợ SyllabusAI'}
         className="group inline-flex h-12 items-center gap-2 rounded-full bg-[#0F9D81] px-4 text-sm font-semibold text-white shadow-[0_12px_32px_rgba(15,157,129,0.45)] transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#0D8A72] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
       >
         {open ? (

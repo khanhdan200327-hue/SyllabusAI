@@ -15,7 +15,7 @@ if (rootEl) {
         fallback={
           <div className="flex min-h-screen items-center justify-center bg-[#05080d] text-white">
             <div className="rounded-2xl border border-white/15 bg-slate-950/70 px-5 py-3.5 text-sm font-medium">
-              Đang tải dữ liệu DocuFlow Enterprise...
+              Đang tải dữ liệu SyllabusAI...
             </div>
           </div>
         }

@@ -66,7 +66,7 @@ const DEFAULT_TEXT_LAYERS: CoverTextLayer[] = [
     id: 'unit',
     label: 'Đơn vị / Khoa / Phòng',
     enabled: true,
-    text: 'ĐẠI HỌC VĂN LANG · DOCUFLOW ENTERPRISE',
+    text: 'ĐẠI HỌC VĂN LANG · SYLLABUSAI',
     fontFamily: 'Be Vietnam Pro',
     fontSize: 16,
     color: '#99f6e4',
@@ -121,7 +121,7 @@ function createDefaultDesign(): CoverDesignMeta {
 export function CoverManagerPage({ maxUploadMb, onSendBodyToCreate }: CoverManagerPageProps) {
   const [library, setLibrary] = useState<CoverLibraryItem[]>([]);
   const [aspect, setAspect] = useState<CoverAspect>('16:9');
-  const [templateName, setTemplateName] = useState('Mẫu ảnh bìa DocuFlow');
+  const [templateName, setTemplateName] = useState('Mẫu ảnh bìa SyllabusAI');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [design, setDesign] = useState<CoverDesignMeta>(createDefaultDesign);
   const [activeToolTab, setActiveToolTab] = useState<'bg' | 'logo' | 'decor' | 'text'>('bg');
@@ -380,7 +380,7 @@ export function CoverManagerPage({ maxUploadMb, onSendBodyToCreate }: CoverManag
     try {
       const dataUrl = await readFileAsDataUrl(file);
       updateDesign({ backgroundDataUrl: dataUrl });
-      if (templateName === 'Mẫu ảnh bìa DocuFlow') {
+      if (templateName === 'Mẫu ảnh bìa SyllabusAI') {
         setTemplateName(file.name.replace(/\.(png|jpe?g|webp)$/i, '').normalize('NFC'));
       }
       setNotice('Đã nạp ảnh nền lên khung thiết kế. Bạn có thể thêm logo, khung viền và chữ rồi lưu mẫu.');
@@ -542,7 +542,7 @@ export function CoverManagerPage({ maxUploadMb, onSendBodyToCreate }: CoverManag
       const dataUrl = await renderCoverDesignToDataUrl(design, aspect);
       const a = document.createElement('a');
       a.href = dataUrl;
-      a.download = `${(templateName || 'anh-bia-docuflow').replace(/\s+/g, '_')}.png`;
+      a.download = `${(templateName || 'anh-bia-syllabusai').replace(/\s+/g, '_')}.png`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -573,7 +573,7 @@ export function CoverManagerPage({ maxUploadMb, onSendBodyToCreate }: CoverManag
 
   const handleResetEditor = () => {
     setEditingId(null);
-    setTemplateName('Mẫu ảnh bìa DocuFlow');
+    setTemplateName('Mẫu ảnh bìa SyllabusAI');
     setDesign(createDefaultDesign());
     setNotice('Đã tạo khung thiết kế mới.');
   };

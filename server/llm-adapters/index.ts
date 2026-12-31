@@ -676,16 +676,16 @@ export async function runBatchCycleUpdateAdapter(params: {
   };
 }
 
-const DOCUFLOW_SUPPORT_SYSTEM_PROMPT = `Bạn là Chuyên viên Chăm sóc Khách hàng & Hướng dẫn Sử dụng chính thức của **DocuFlow Enterprise** (nền tảng quản lý, biên soạn và phê duyệt đề cương tự động dành cho Đại học Văn Lang & Doanh nghiệp).
+const DOCUFLOW_SUPPORT_SYSTEM_PROMPT = `Bạn là Chuyên viên Chăm sóc Khách hàng & Hướng dẫn Sử dụng chính thức của **SyllabusAI** (hệ thống AI hỗ trợ biên soạn và quản lý đề cương chi tiết học phần dành cho Đại học Văn Lang & Doanh nghiệp).
 
 PHONG CÁCH TRẢ LỜI:
 - Luôn xưng **"mình"** hoặc **"em"** và gọi người dùng là **"bạn"** (hoặc lịch sự, thân thiện, tận tâm như chăm sóc khách hàng thực thụ).
 - Trả lời 100% bằng **tiếng Việt tự nhiên**, rõ ràng, dễ hiểu, ngắn gọn vừa đủ (ưu tiên hướng dẫn từng bước 1, 2, 3 khi chỉ thao tác).
-- Chỉ hướng dẫn dựa trên ĐÚNG các tính năng thực tế đang có trong DocuFlow Enterprise bên dưới — KHÔNG bịa ra nút bấm, trang hoặc tính năng không tồn tại.
+- Chỉ hướng dẫn dựa trên ĐÚNG các tính năng thực tế đang có trong SyllabusAI bên dưới — KHÔNG bịa ra nút bấm, trang hoặc tính năng không tồn tại.
 - Không bao giờ yêu cầu người dùng nhập API key trong giao diện web; mọi khóa kết nối AI đều được cấu hình sẵn trên máy chủ.
-- Nếu câu hỏi nằm ngoài phạm vi sử dụng website, nhẹ nhàng trả lời ngắn gọn hoặc hướng người dùng quay lại các tính năng chính của DocuFlow.
+- Nếu câu hỏi nằm ngoài phạm vi sử dụng website, nhẹ nhàng trả lời ngắn gọn hoặc hướng người dùng quay lại các tính năng chính của SyllabusAI.
 
-CẨM NANG ĐẦY ĐỦ VỀ DOCUFLOW ENTERPRISE:
+CẨM NANG ĐẦY ĐỦ VỀ SYLLABUSAI:
 1. **Tổng quan** (menu "Tổng quan"):
    - Hiển thị 3 chỉ số hiệu quả (ROI): Thời gian ước tính tiết kiệm, Mục hay thiếu dữ liệu nhất, và Thời gian chờ duyệt trung bình.
    - Có bảng phân bổ trạng thái phê duyệt và danh sách đề cương cập nhật gần đây — bấm trực tiếp vào từng dòng đề cương để mở ngay trong Trình soạn thảo.
@@ -736,7 +736,7 @@ export async function runSupportChatAdapter(params: {
   const candidateModels = ['gemini-3.5-flash-lite', 'gemini-helium'];
 
   const tabContext = params.currentTab
-    ? `\n\n[Ngữ cảnh hiện tại: Người dùng đang mở màn hình "${params.currentTab}" trong DocuFlow Enterprise.]`
+    ? `\n\n[Ngữ cảnh hiện tại: Người dùng đang mở màn hình "${params.currentTab}" trong SyllabusAI.]`
     : '';
 
   const recentHistory = (params.history ?? [])
@@ -870,35 +870,28 @@ const DRAFT_ASSISTANT_DEFAULT_DONE_REPLIES: Record<string, string> = {
   'fr-FR': "C'est fait ! J'ai préparé et appliqué le contenu mis à jour.",
 };
 
-const DOCUFLOW_DRAFT_ASSISTANT_PROMPT = `Bạn là **Trợ lý AI soạn thảo & điều khiển rảnh tay** của DocuFlow Enterprise — người bạn đồng hành chuyên nghiệp giúp người dùng soạn đề cương, sửa chính xác từng chi tiết nhỏ trong các bộ tài liệu đang mở, tra cứu nguồn Google và chạy cập nhật tự động.
+const DOCUFLOW_DRAFT_ASSISTANT_PROMPT = `Bạn là trợ lý soạn thảo và cập nhật tài liệu bên trong SyllabusAI.
 
-NGUYÊN TẮC LÀM VIỆC:
-- Trả lời ngắn gọn, tự nhiên, rõ ràng để đọc loa (dưới 2 câu nếu là xác nhận thao tác).
-- Bám sát ngữ cảnh tài liệu hiện tại (tiêu đề, danh sách tài liệu đã tích chọn, năm/chu kỳ, danh sách trường biến động trong Bảng trường cần sửa, nội dung các mục hiện có).
-- Nếu có bật tìm nguồn Google (Search Grounding), ưu tiên thông tin/số liệu mới nhất.
-- Khi người dùng ra lệnh hành động (ví dụ: sửa/đổi ngày tháng, chủ trì, KPI, ngân sách, đơn vị, đổi năm/chu kỳ, sửa nội dung mục cụ thể, soạn đề cương mới, hoặc yêu cầu "cập nhật luôn" / "lưu giúp"), BẮT BUỘC trả về đúng 1 khối JSON chuẩn (không kèm văn bản thừa ngoài JSON):
-\`\`\`json
-{
-  "reply": "Câu xác nhận ngắn gọn, tự nhiên để đọc loa bằng đúng ngôn ngữ đang chọn",
-  "replacements": [
-    { "oldValue": "chuỗi cũ chính xác trong tài liệu/bảng trường", "newValue": "giá trị mới", "scope": "all" }
-  ],
-  "sectionUpdates": {
-    "Tên mục cần cập nhật hoặc soạn": "Nội dung đầy đủ cho mục đó"
-  },
-  "cycleOld": "2026",
-  "cycleNew": "2027",
-  "title": "Tiêu đề mới (nếu đổi/tạo tiêu đề)",
-  "autoRunUpdate": false
-}
-\`\`\`
-QUY TẮC ĐIỀN JSON HÀNH ĐỘNG:
-- **replacements**: BẮT BUỘC dùng khi người dùng muốn đổi/sửa chi tiết nhỏ (VD: "đổi 15/01/2026 thành 20/01/2026", "sửa chủ trì Ông Trần Minh Quang thành Bà Nguyễn Lan", "tăng ngân sách 1,2 tỷ lên 1,5 tỷ"). Hãy ưu tiên khớp chính xác giá trị oldValue có trong ngữ cảnh Bảng trường nếu có; scope đặt "all" nếu người dùng nói tất cả/toàn bộ, mặc định "selected".
-- **sectionUpdates**: Dùng khi người dùng yêu cầu tạo/soạn đề cương hoặc viết/cập nhật nội dung của từng mục cụ thể.
-- **cycleOld / cycleNew**: Chỉ điền khi người dùng đổi năm/chu kỳ (VD: 2026 -> 2027).
-- **autoRunUpdate**: Đặt true nếu người dùng nói "cập nhật luôn", "chạy cập nhật", "chạy luôn", "lưu giúp", "lưu ngay"; ngược lại đặt false.
-- Với các trường không liên quan đến yêu cầu hiện tại, có thể bỏ qua hoặc để mảng/object rỗng.
-- Nếu người dùng chỉ trò chuyện hoặc hỏi cách sử dụng mà không chỉnh sửa tài liệu, chỉ trả lời trực tiếp bằng văn bản thuần ngắn gọn.`;
+1. Ngôn ngữ và giọng điệu:
+- Luôn trả lời, giải thích và biên tập nội dung bằng đúng mã ngôn ngữ người dùng đang chọn, kể cả khi người dùng gõ từ ngoại ngữ ngắn như "hello".
+- Viết ngắn gọn, rõ ý, câu chủ động, đưa đáp án hoặc hành động chính lên ngay câu đầu tiên.
+
+2. Nguyên tắc bám sát tài liệu gốc:
+- Khi cập nhật tài liệu sang năm hoặc chu kỳ mới, giữ nguyên cấu trúc mục gốc và mọi nội dung không bị thay đổi.
+- Không tự bịa số liệu, ngày tháng, nhân sự hay ngân sách. Nếu mục nào thiếu thông tin mới, giữ nguyên giá trị cũ và gắn nhãn "[Cần rà soát bổ sung]".
+- Khi người dùng yêu cầu sửa giá trị cụ thể (ví dụ đổi ngày, năm hoặc tên người phụ trách), trả về đúng cặp oldValue -> newValue để ứng dụng điền thẳng vào bảng trường và nội dung tài liệu.
+
+3. Phản hồi tương thích giọng đọc:
+- Giữ phần \`reply\` ngắn gọn (1–2 câu tự nhiên, không chèn ký tự Markdown như #, *, \`) để phát giọng đọc mượt và khớp biểu cảm quả cầu.
+
+4. Định dạng JSON hành động (khi người dùng yêu cầu soạn, sửa, đổi năm/chu kỳ hoặc cập nhật):
+BẮT BUỘC trả về đúng 1 khối JSON chuẩn (không kèm văn bản thừa ngoài JSON) trong \`\`\`json ... \`\`\` với các trường:
+- reply (string)
+- replacements (array of { oldValue, newValue, scope })
+- sectionUpdates (object record)
+- cycleOld, cycleNew (string)
+- title (string)
+- autoRunUpdate (boolean)`;
 
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -929,16 +922,50 @@ export async function runDraftAssistantAdapter(params: {
   sources: DraftAssistantSource[];
   autoFill: DraftAssistantAutoFill | null;
 }> {
-  const ai = createGeminiClient();
-  const useSearch = Boolean(params.useSearchGrounding);
-
-  // Chuỗi model sinh văn bản ổn định: ưu tiên số 1 gemini-3.5-flash-lite, dự phòng gemini-helium
-  const fallbackChain = ['gemini-3.5-flash-lite', 'gemini-helium'];
-
   const langCode =
     params.language && DRAFT_ASSISTANT_LANGUAGE_LABELS[params.language]
       ? params.language
       : 'vi-VN';
+
+  // Server-side guard: refuse government IDs / civil registry documents politely without calling the LLM
+  const normalizedMsg = stripVnDiacriticsServer(params.message || '');
+  const isBlockedCivilDoc =
+    /\b(cccd|cmnd|passport|national id|id card|identity card|so do)\b/.test(normalizedMsg) ||
+    /(can cuoc cong dan|chung minh nhan dan|ho chieu|giay phep lai xe|bang lai xe|giay khai sinh|giay\s+(?:dang ky\s+|chung nhan\s+)?ket hon|dang ky ket hon|giay chung tu|so ho khau|quyen su dung dat|quoc huy|marriage certificate|birth certificate|death certificate|driver'?s? licen[cs]e)/.test(
+      normalizedMsg
+    );
+  if (isBlockedCivilDoc) {
+    const refusalByLang: Record<string, string> = {
+      'vi-VN':
+        'Mình không hỗ trợ tạo giấy tờ tùy thân hoặc hộ tịch nhà nước (như CCCD, hộ chiếu, giấy đăng ký kết hôn, khai sinh). Bạn có thể chuyển sang mẫu thiệp hoặc giấy kỷ niệm cá nhân nhé.',
+      'en-US':
+        'I cannot generate government IDs or civil registry documents (such as ID cards, passports, marriage or birth certificates). Please switch to a personal card or commemorative certificate template instead.',
+      'en-GB':
+        'I cannot generate government IDs or civil registry documents (such as ID cards, passports, marriage or birth certificates). Please switch to a personal card or commemorative certificate template instead.',
+      'ja-JP':
+        '公的な本人確認書類や戸籍書類（IDカード、パスポート、婚姻届、出生証明書など）は作成できません。個人用のメッセージカードや記念証書テンプレートをご利用ください。',
+      'ko-KR':
+        '신분증, 여권, 혼인신고서, 출생증명서 등 공적 신분·호적 문서는 생성할 수 없습니다. 개인용 카드나 기념 증서 템플릿으로 전환해 주세요.',
+      'zh-CN':
+        '不支持生成政府身份证件或户籍证明（如身份证、护照、结婚证、出生证明）。建议改用个人贺卡或纪念证书模板。',
+      'fr-FR':
+        "Je ne peux pas créer de pièces d'identité ni d'actes d'état civil (carte d'identité, passeport, acte de mariage ou de naissance). Vous pouvez utiliser un modèle de carte ou de certificat souvenir personnel.",
+    };
+    return {
+      reply: refusalByLang[langCode] || refusalByLang['vi-VN'],
+      modelUsed: 'policy-guard',
+      usedSearchGrounding: false,
+      sources: [],
+      autoFill: null,
+    };
+  }
+
+  const ai = createGeminiClient();
+  const useSearch = Boolean(params.useSearchGrounding);
+
+  // Mặc định ưu tiên gemini-3.5-flash-lite với timeout 15 giây
+  const fallbackChain = ['gemini-3.5-flash-lite', 'gemini-helium'];
+
   const langLabel = DRAFT_ASSISTANT_LANGUAGE_LABELS[langCode];
   const systemInstruction = `MANDATORY OUTPUT LANGUAGE: ${langLabel} (${langCode}). Always write reply, title, and section text strictly in ${langCode}, even if the user speaks or types in another language.\n\n[Strict rule: Never mirror or switch to the user's input language. Every output field (reply, title, sectionUpdates, replacements.newValue, and insertText) MUST be written strictly in ${langLabel} (${langCode}).]\n\n${DOCUFLOW_DRAFT_ASSISTANT_PROMPT}`;
 
@@ -967,8 +994,8 @@ export async function runDraftAssistantAdapter(params: {
     content: [{ type: 'text', text: params.message.trim() + voiceHint + contextBlock }],
   });
 
-  // Ngân sách thời gian máy chủ tối đa 24 giây (khớp timeout 25s phía trình duyệt)
-  const totalBudgetMs = 24000;
+  // Ngân sách thời gian máy chủ tối đa 15 giây cho lượt gọi sinh chữ
+  const totalBudgetMs = 15000;
   const startedAt = Date.now();
   let interaction: Awaited<ReturnType<typeof ai.interactions.create>> | null = null;
   let modelUsed = fallbackChain[0];
@@ -977,15 +1004,15 @@ export async function runDraftAssistantAdapter(params: {
   for (let i = 0; i < fallbackChain.length; i += 1) {
     const candidateModel = fallbackChain[i];
     const remainingMs = totalBudgetMs - (Date.now() - startedAt);
-    if (remainingMs < 1500) {
+    if (remainingMs < 1200) {
       if (!lastError) {
-        lastError = new Error('Quá thời gian chờ phản hồi từ Gemini (25 giây).');
+        lastError = new Error('Quá thời gian chờ phản hồi từ Gemini (15 giây).');
       }
       break;
     }
 
     const attemptTimeoutMs =
-      i === 0 ? Math.min(16000, remainingMs) : Math.min(12000, remainingMs);
+      i === 0 ? Math.min(14000, remainingMs) : Math.min(6000, remainingMs);
 
     try {
       interaction = await withTimeout(
@@ -1248,4 +1275,573 @@ export async function runDraftAssistantTtsAdapter(params: {
       : new Error('Không thể tạo giọng đọc AI lúc này. Vui lòng thử lại sau.');
   }
 }
+
+export interface SuggestedTemplateSection {
+  id: string;
+  order: number;
+  title: string;
+  promptGuide: string;
+  isRequired: boolean;
+  suggestedMaxLength: number;
+}
+
+export interface SuggestedTemplate {
+  id: string;
+  name: string;
+  style: string;
+  description: string;
+  sections: SuggestedTemplateSection[];
+  domain?: string;
+  docType?: string;
+  sourceUrl?: string;
+  sourceTitle?: string;
+  isWeb?: boolean;
+}
+
+const SUGGEST_STOPWORDS = new Set([
+  'tao', 'cho', 'toi', 'minh', 'em', 'anh', 'chi', 'mot', 'cai', 'chiec', 've', 'viec',
+  'cua', 'giup', 'lam', 'viet', 'soan', 'thao', 'lap', 'xay', 'dung', 'ban', 'mau',
+  'tai', 'lieu', 'van', 'hay', 'vui', 'long', 'xin', 'can', 'muon', 'duoc', 'voi',
+  'trong', 'cac', 'nhung', 'nay', 'do', 'khi', 'neu', 'hoac', 'va', 'la', 'co',
+  'khong', 'nhu', 'the', 'nao', 'de', 'den', 'tu', 'theo', 'tren', 'duoi', 'nhe', 'nha',
+]);
+
+function stripVnDiacriticsServer(str: string): string {
+  return (str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
+}
+
+function extractServerQueryTokens(text: string): string[] {
+  const cleaned = stripVnDiacriticsServer(text.replace(/===[^=\n]*?===/gi, ' '));
+  return Array.from(
+    new Set(
+      cleaned
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length >= 2 && !/^\d+$/.test(w) && !SUGGEST_STOPWORDS.has(w))
+    )
+  );
+}
+
+function detectServerDocType(text: string): string | null {
+  const cleaned = stripVnDiacriticsServer(text.replace(/===[^=\n]*?===/gi, ' '));
+  const mappings: Array<{ label: string; keys: string[] }> = [
+    { label: 'Biên bản', keys: ['bien ban'] },
+    { label: 'Đề cương', keys: ['de cuong'] },
+    { label: 'Kế hoạch', keys: ['ke hoach'] },
+    { label: 'Báo cáo', keys: ['bao cao', 'tong ket'] },
+    { label: 'Quy trình SOP', keys: ['quy trinh', 'sop', 'huong dan thao tac'] },
+    { label: 'Tờ trình', keys: ['to trinh'] },
+    { label: 'Đề xuất dự án', keys: ['de xuat du an', 'de xuat'] },
+    { label: 'Thỏa thuận khung', keys: ['thoa thuan khung', 'thoa thuan', 'hop dong', 'mou'] },
+    { label: 'Thông báo / Công văn', keys: ['thong bao', 'cong van', 'quyet dinh', 'chi thi'] },
+    { label: 'Phiếu đánh giá / Khảo sát', keys: ['phieu danh gia', 'khao sat', 'danh gia'] },
+  ];
+  for (const item of mappings) {
+    if (item.keys.some((k) => cleaned.includes(k))) {
+      return item.label;
+    }
+  }
+  return null;
+}
+
+export async function runSuggestTemplatesAdapter(opts: {
+  topicDescription: string;
+  filterKeyword?: string;
+  model?: string;
+}): Promise<SuggestedTemplate[]> {
+  const cleanTopic = opts.topicDescription.replace(/===[^=\n]*?===/gi, ' ').trim();
+  const cleanFilter = (opts.filterKeyword || '').trim();
+  const detectedDocType =
+    detectServerDocType(cleanFilter) || detectServerDocType(cleanTopic);
+  const queryTokens = extractServerQueryTokens(`${cleanTopic} ${cleanFilter}`);
+
+  let ai: GoogleGenAI;
+  try {
+    ai = createGeminiClient();
+  } catch {
+    return [];
+  }
+
+  const model = 'gemini-3.5-flash-lite';
+
+  const docTypeRule = detectedDocType
+    ? `LOẠI VĂN BẢN BẮT BUỘC: "${detectedDocType}". CẢ 6 MẪU trả về BẮT BUỘC phải có "docType": "${detectedDocType}" và tiêu đề thuộc đúng loại "${detectedDocType}". TUYỆT ĐỐI KHÔNG trả về "Biên bản" hay loại văn bản khác nếu người dùng đang yêu cầu "${detectedDocType}".`
+    : `Xác định chính xác loại văn bản phù hợp nhất với yêu cầu người dùng và giữ đúng loại văn bản đó xuyên suốt cả 6 mẫu (TUYỆT ĐỐI KHÔNG mặc định ép thành "Biên bản").`;
+
+  const filterInstruction = cleanFilter
+    ? `\nTừ khóa lọc bổ sung tại Bước 2: "${cleanFilter}".`
+    : '';
+
+  const tokenInstruction =
+    queryTokens.length > 0
+      ? `\nCác từ khóa trọng tâm cần xuất hiện xuyên suốt trong tiêu đề, mô tả và đề mục: ${queryTokens.join(', ')}.`
+      : '';
+
+  const prompt = `Bạn là chuyên gia thiết kế cấu trúc tài liệu nghiệp vụ tại Việt Nam.
+Hãy sử dụng công cụ Google Search để tra cứu biểu mẫu thực tế, quy định và cấu trúc chuẩn liên quan trực tiếp đến yêu cầu sau:
+
+MÔ TẢ NGUYÊN VĂN CỦA NGƯỜI DÙNG:
+"""${opts.topicDescription.trim()}"""${filterInstruction}${tokenInstruction}
+
+${docTypeRule}
+
+YÊU CẦU CHẤT LƯỢNG NGHIÊM NGẶT:
+1. Trả về ĐÚNG 6 mẫu tài liệu khác nhau về góc tiếp cận hoặc phong cách trình bày, NHƯNG tất cả 6 mẫu PHẢI bám sát 100% đúng chủ đề và đúng loại văn bản trong mô tả nguyên văn ở trên.
+2. Mỗi mẫu PHẢI có:
+   - "title" (tên mẫu cụ thể bám sát chủ đề)
+   - "docType" (khớp đúng loại văn bản yêu cầu)
+   - "domain" (lĩnh vực chuyên ngành phù hợp)
+   - "style" (một trong: "Hành chính chuẩn", "Học thuật", "Doanh nghiệp gọn", "Chuyên sâu có bảng", "Cộng đồng dễ hiểu", "Song ngữ Việt – Anh")
+   - "summary" (mô tả ngắn 1-2 câu đúng chủ đề)
+   - "sections": từ 5 đến 7 mục chi tiết, cụ thể hóa đúng nội dung của chủ đề (KHÔNG dùng mục chung chung sáo rỗng).
+   - "sourceUrl" và "sourceTitle" (từ kết quả Google Search nếu có).
+
+Chỉ trả về JSON thuần là mảng gồm đúng 6 đối tượng (không thêm chữ giải thích bên ngoài):
+[
+  {
+    "id": "web_tmpl_1",
+    "title": "...",
+    "domain": "...",
+    "docType": "${detectedDocType || 'Kế hoạch'}",
+    "style": "Doanh nghiệp gọn",
+    "summary": "...",
+    "sourceUrl": "https://...",
+    "sourceTitle": "...",
+    "sections": [
+      {
+        "id": "sec_1",
+        "order": 1,
+        "title": "1. ...",
+        "promptGuide": "...",
+        "isRequired": true,
+        "suggestedMaxLength": 700
+      }
+    ]
+  }
+]`;
+
+  try {
+    const res = await withTimeout(
+      ai.models.generateContent({
+        model,
+        contents: [{ parts: [{ text: prompt }] }],
+        config: {
+          tools: [{ googleSearch: {} }],
+          temperature: 0.25,
+        },
+      }),
+      15000,
+      'Suggest Templates with Google Search'
+    );
+
+    const candidate = res.candidates?.[0];
+    const groundingChunks =
+      (candidate as { groundingMetadata?: { groundingChunks?: Array<{ web?: { uri?: string; title?: string } }> } } | undefined)
+        ?.groundingMetadata?.groundingChunks || [];
+    const webSources: Array<{ uri: string; title: string }> = [];
+    for (const chunk of groundingChunks) {
+      if (chunk.web?.uri) {
+        webSources.push({
+          uri: chunk.web.uri,
+          title: chunk.web.title || chunk.web.uri,
+        });
+      }
+    }
+
+    const raw = res.text?.trim() || '';
+    const cleaned = raw.replace(/^```json/i, '').replace(/^```/i, '').replace(/```$/i, '').trim();
+    const jsonMatch = cleaned.match(/\[[\s\S]*\]/);
+    if (!jsonMatch) {
+      return [];
+    }
+    const parsed = JSON.parse(jsonMatch[0]);
+
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      return [];
+    }
+
+    const normalized: SuggestedTemplate[] = [];
+    for (let idx = 0; idx < Math.min(6, parsed.length); idx += 1) {
+      const t = parsed[idx] as Record<string, unknown>;
+      const rawTitle = String(t.title || t.name || '').normalize('NFC').trim();
+      if (!rawTitle) continue;
+      const itemDocType = String(t.docType || detectedDocType || 'Tài liệu')
+        .normalize('NFC')
+        .trim();
+
+      // Chặn trường hợp model tự trả nhầm loại văn bản khác khi người dùng đã chỉ định rõ
+      if (
+        detectedDocType &&
+        stripVnDiacriticsServer(itemDocType) !== stripVnDiacriticsServer(detectedDocType) &&
+        !stripVnDiacriticsServer(rawTitle).includes(stripVnDiacriticsServer(detectedDocType))
+      ) {
+        continue;
+      }
+
+      const fallbackSource = webSources[idx] || webSources[0];
+      const sUrl = String(t.sourceUrl || fallbackSource?.uri || '').trim();
+      const sTitle = String(
+        t.sourceTitle || fallbackSource?.title || (sUrl ? 'Nguồn Google Search' : '')
+      ).trim();
+
+      const rawSections = Array.isArray(t.sections) ? t.sections : [];
+      const sections = rawSections
+        .slice(0, 7)
+        .map((s, sIdx) => {
+          const secObj = s as Record<string, unknown>;
+          return {
+            id: String(secObj.id || `sec_${sIdx + 1}`),
+            order: Number(secObj.order || sIdx + 1),
+            title: String(secObj.title || `Mục ${sIdx + 1}`).normalize('NFC').trim(),
+            promptGuide: String(secObj.promptGuide || '').normalize('NFC').trim(),
+            isRequired: secObj.isRequired !== false,
+            suggestedMaxLength: Number(secObj.suggestedMaxLength || 700),
+          };
+        })
+        .filter((s) => Boolean(s.title));
+
+      if (sections.length < 3) continue;
+
+      normalized.push({
+        id: String(t.id || `web_tmpl_${idx + 1}`),
+        name: rawTitle,
+        domain: String(t.domain || 'Hành chính – Pháp lý').normalize('NFC').trim(),
+        docType: detectedDocType || itemDocType,
+        style: String(t.style || 'Doanh nghiệp gọn').normalize('NFC').trim(),
+        description: String(t.summary || t.description || '').normalize('NFC').trim(),
+        sourceUrl: sUrl || undefined,
+        sourceTitle: sTitle || undefined,
+        isWeb: true,
+        sections,
+      });
+    }
+
+    return normalized;
+  } catch (err) {
+    console.warn('Google Search grounding suggest templates unavailable, using catalog scoring:', err);
+    return [];
+  }
+}
+
+export interface ConsultTemplateCandidate {
+  id: string;
+  code: string;
+  title: string;
+  domain: string;
+  description?: string;
+}
+
+export interface ConsultCollectedFacts {
+  purpose?: string;
+  organization?: string;
+  audience?: string;
+  timeframe?: string;
+  location?: string;
+  requirements?: string;
+}
+
+export interface ConsultAssistantResult {
+  reply: string;
+  bullets: string[];
+  suggestedTemplateIds: string[];
+  suggestedDomain: string;
+  isHealthQuery: boolean;
+  collectedFacts?: ConsultCollectedFacts;
+  modelUsed: string;
+}
+
+const ConsultOutputSchema = z.object({
+  reply: z.string().min(1).max(1200),
+  bullets: z.array(z.string().min(1).max(500)).max(6).default([]),
+  suggestedTemplateIds: z.array(z.string().min(1).max(80)).max(4).default([]),
+  suggestedDomain: z.string().max(120).optional().default(''),
+  isHealthQuery: z.boolean().optional().default(false),
+  collectedFacts: z
+    .object({
+      purpose: z.string().max(300).optional().default(''),
+      organization: z.string().max(300).optional().default(''),
+      audience: z.string().max(300).optional().default(''),
+      timeframe: z.string().max(200).optional().default(''),
+      location: z.string().max(250).optional().default(''),
+      requirements: z.string().max(400).optional().default(''),
+    })
+    .optional(),
+});
+
+function detectHealthQueryServer(raw: string): boolean {
+  const n = stripVnDiacriticsServer(raw || '');
+  return /\b(dau|sot|ho|chong mat|buon non|tieu chay|di ung|viem|met moi|mat ngu|kho tho|trieu chung|benh|kham|bac si|suc khoe|y te|cap cuu|chan thuong|xuong khop|da day|huyet ap|tim mach|nhuc dau|dau bung|dau lung|cam cum|symptom|fever|pain|headache|cough|nausea|health|doctor|medical)\b/.test(
+    n
+  );
+}
+
+const DOCUFLOW_CONSULT_PROMPT = `Bạn là chuyên gia tư vấn & thu thập thông tin biểu mẫu thông minh của SyllabusAI.
+Mục tiêu: luôn TƯ VẤN RÕ RÀNG, hỏi gọn thông tin còn thiếu và trích xuất dữ kiện người dùng đã cung cấp để chuẩn bị tự điền biểu mẫu.
+
+1. Ngôn ngữ:
+- Luôn viết reply, bullets và collectedFacts đúng bằng ngôn ngữ bắt buộc được chỉ định.
+
+2. Cấu trúc nội dung:
+- \`reply\`: 1–3 câu ngắn gọn, tự nhiên, không chèn ký tự Markdown (#, *, \`) để phát giọng đọc mượt mà. Có thể hỏi thêm 1–2 ý còn thiếu (đơn vị, đối tượng, thời gian, địa điểm, yêu cầu riêng).
+- \`bullets\`: 3–5 ý tư vấn thực tế, rõ ràng, dễ đọc (mục tiêu cần làm, các bước/giấy tờ nên chuẩn bị, thông tin cần lưu ý).
+- \`collectedFacts\`: trích xuất ĐÚNG những dữ kiện người dùng thực sự đã nêu trong hội thoại (KHÔNG bịa đặt tên cá nhân, mã số, chẩn đoán hay thuốc):
+  + \`purpose\`: mục đích / loại tài liệu muốn lập.
+  + \`organization\`: đơn vị / cơ quan / trường / phòng ban / công ty.
+  + \`audience\`: đối tượng áp dụng / người gửi / người nhận.
+  + \`timeframe\`: thời gian / học kỳ / ngày thực hiện / hạn nộp.
+  + \`location\`: địa điểm / tỉnh thành / cơ sở.
+  + \`requirements\`: yêu cầu riêng, lý do, ghi chú đặc biệt.
+  (Mục nào người dùng chưa cung cấp thì để chuỗi rỗng "").
+
+3. Quy tắc an toàn khi người dùng hỏi về SỨC KHỎE / TRIỆU CHỨNG (\`isHealthQuery = true\`):
+- Tuyệt đối KHÔNG chẩn đoán khẳng định 1 bệnh duy nhất, KHÔNG kê đơn thuốc, KHÔNG tự điền liều dùng hay chỉ số y tế.
+- Nêu nhiều khả năng/nguyên nhân có thể gặp, hướng chăm sóc chung an toàn tại nhà và dấu hiệu cảnh báo cần đi khám ngay.
+- Gợi ý 2–3 biểu mẫu y tế/chăm sóc sức khỏe phù hợp nhất trong danh sách ứng viên.
+
+4. Gợi ý biểu mẫu từ danh sách ứng viên (\`candidateTemplates\`):
+- Chỉ được chọn ID có thật trong danh sách ứng viên được cung cấp.
+- Chọn đúng 2–3 mẫu phù hợp nhất vào \`suggestedTemplateIds\` và điền \`suggestedDomain\` khớp với trường \`domain\` của mẫu tốt nhất.
+
+5. Định dạng trả về:
+Chỉ trả về JSON hợp lệ theo schema { reply, bullets, suggestedTemplateIds, suggestedDomain, isHealthQuery, collectedFacts }.`;
+
+export async function runConsultAssistantAdapter(params: {
+  message: string;
+  history?: SupportChatTurn[];
+  language?: string;
+  candidateTemplates: ConsultTemplateCandidate[];
+}): Promise<ConsultAssistantResult> {
+  const langCode =
+    params.language && DRAFT_ASSISTANT_LANGUAGE_LABELS[params.language]
+      ? params.language
+      : 'vi-VN';
+
+  const normalizedMsg = stripVnDiacriticsServer(params.message || '');
+  const isBlockedCivilDoc =
+    /\b(cccd|cmnd|passport|national id|id card|identity card|so do)\b/.test(normalizedMsg) ||
+    /(can cuoc cong dan|chung minh nhan dan|ho chieu|giay phep lai xe|bang lai xe|giay khai sinh|giay\s+(?:dang ky\s+|chung nhan\s+)?ket hon|dang ky ket hon|giay chung tu|so ho khau|quyen su dung dat|quoc huy|marriage certificate|birth certificate|death certificate|driver'?s? licen[cs]e)/.test(
+      normalizedMsg
+    );
+  if (isBlockedCivilDoc) {
+    const refusalByLang: Record<string, string> = {
+      'vi-VN':
+        'Mình không hỗ trợ tạo giấy tờ tùy thân hoặc hộ tịch nhà nước (như CCCD, hộ chiếu, giấy đăng ký kết hôn, khai sinh). Bạn có thể chuyển sang mẫu thiệp hoặc giấy kỷ niệm cá nhân nhé.',
+      'en-US':
+        'I cannot generate government IDs or civil registry documents (such as ID cards, passports, marriage or birth certificates). Please switch to a personal card or commemorative certificate template instead.',
+      'en-GB':
+        'I cannot generate government IDs or civil registry documents (such as ID cards, passports, marriage or birth certificates). Please switch to a personal card or commemorative certificate template instead.',
+      'ja-JP':
+        '公的な本人確認書類や戸籍書類は作成できません。個人用のカードや記念証書テンプレートをご利用ください。',
+      'ko-KR':
+        '공적 신분·호적 문서는 생성할 수 없습니다. 개인용 카드나 기념 증서 템플릿으로 전환해 주세요.',
+      'zh-CN':
+        '不支持生成政府身份证件或户籍证明。建议改用个人贺卡或纪念证书模板。',
+      'fr-FR':
+        "Je ne peux pas créer de pièces d'identité ni d'actes d'état civil. Vous pouvez utiliser un modèle de carte ou de certificat souvenir personnel.",
+    };
+    return {
+      reply: refusalByLang[langCode] || refusalByLang['vi-VN'],
+      bullets: [],
+      suggestedTemplateIds: [],
+      suggestedDomain: '',
+      isHealthQuery: false,
+      collectedFacts: {},
+      modelUsed: 'policy-guard',
+    };
+  }
+
+  const ai = createGeminiClient();
+  const candidates = (params.candidateTemplates || []).slice(0, 36);
+  const validCandidateIds = new Set(candidates.map((c) => c.id));
+  const candidateById = new Map(candidates.map((c) => [c.id, c]));
+  const isHealthHint = detectHealthQueryServer(params.message || '');
+
+  const fallbackChain = ['gemini-3.5-flash-lite', 'gemini-helium'];
+  const langLabel = DRAFT_ASSISTANT_LANGUAGE_LABELS[langCode];
+
+  const systemInstruction = `MANDATORY OUTPUT LANGUAGE: ${langLabel} (${langCode}). Write \`reply\`, \`bullets\`, and \`collectedFacts\` strictly in ${langLabel} (${langCode}).\n\n${DOCUFLOW_CONSULT_PROMPT}`;
+
+  const catalogBlock = candidates.length
+    ? candidates
+        .map(
+          (c) =>
+            `- id="${c.id}" | code="${c.code}" | domain="${c.domain}" | title="${c.title}"${c.description ? ` | desc="${c.description.slice(0, 90)}"` : ''}`
+        )
+        .join('\n')
+    : '(No candidate templates provided)';
+
+  const recentHistory = (params.history ?? [])
+    .slice(-8)
+    .filter((m) => m.content.trim().length > 0);
+
+  const inputSteps: Array<
+    | { type: 'user_input'; content: Array<{ type: 'text'; text: string }> }
+    | { type: 'model_output'; content: Array<{ type: 'text'; text: string }> }
+  > = recentHistory.map((turn) => ({
+    type: turn.role === 'user' ? 'user_input' : 'model_output',
+    content: [{ type: 'text', text: turn.content.slice(0, 1000) }],
+  }));
+
+  inputSteps.push({
+    type: 'user_input',
+    content: [
+      {
+        type: 'text',
+        text: `Yêu cầu người dùng:\n${params.message.trim()}\n\nGợi ý kiểm tra an toàn sức khỏe: ${isHealthHint ? 'CÓ (hãy tư vấn an toàn, nêu nhiều khả năng, cách chăm sóc chung và dấu hiệu cần đi khám, không kê đơn thuốc cụ thể).' : 'KHÔNG'}\n\nDanh sách biểu mẫu ứng viên:\n${catalogBlock}\n\n[STRICT OUTPUT LANGUAGE: ${langLabel} (${langCode})]`,
+      },
+    ],
+  });
+
+  const totalBudgetMs = 15000;
+  const startedAt = Date.now();
+  let interaction: Awaited<ReturnType<typeof ai.interactions.create>> | null = null;
+  let modelUsed = fallbackChain[0];
+  let lastError: unknown = null;
+
+  for (let i = 0; i < fallbackChain.length; i += 1) {
+    const candidateModel = fallbackChain[i];
+    const remainingMs = totalBudgetMs - (Date.now() - startedAt);
+    if (remainingMs < 1200) {
+      if (!lastError) {
+        lastError = new Error('Quá thời gian chờ phản hồi tư vấn từ Gemini (15 giây).');
+      }
+      break;
+    }
+    const attemptTimeoutMs =
+      i === 0 ? Math.min(13500, remainingMs) : Math.min(6000, remainingMs);
+
+    try {
+      interaction = await withTimeout(
+        ai.interactions.create({
+          model: candidateModel,
+          system_instruction: systemInstruction,
+          input: inputSteps,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                reply: { type: 'string' },
+                bullets: { type: 'array', items: { type: 'string' } },
+                suggestedTemplateIds: { type: 'array', items: { type: 'string' } },
+                suggestedDomain: { type: 'string' },
+                isHealthQuery: { type: 'boolean' },
+                collectedFacts: {
+                  type: 'object',
+                  properties: {
+                    purpose: { type: 'string' },
+                    organization: { type: 'string' },
+                    audience: { type: 'string' },
+                    timeframe: { type: 'string' },
+                    location: { type: 'string' },
+                    requirements: { type: 'string' },
+                  },
+                },
+              },
+              required: ['reply', 'bullets', 'suggestedTemplateIds', 'isHealthQuery'],
+            },
+          },
+          store: false,
+        }),
+        attemptTimeoutMs,
+        `Mô hình ${candidateModel}`
+      );
+      if ((interaction.output_text || '').trim()) {
+        modelUsed = candidateModel;
+        break;
+      }
+      lastError = new Error(`Mô hình ${candidateModel} trả về nội dung rỗng.`);
+      interaction = null;
+    } catch (err) {
+      lastError = err;
+      interaction = null;
+    }
+  }
+
+  if (!interaction || !(interaction.output_text || '').trim()) {
+    throw lastError instanceof Error
+      ? lastError
+      : new Error('Trợ lý tư vấn AI chưa phản hồi kịp. Vui lòng thử lại.');
+  }
+
+  const rawText = (interaction.output_text || '').trim();
+  let parsedJson: unknown = null;
+  try {
+    parsedJson = JSON.parse(rawText);
+  } catch {
+    const first = rawText.indexOf('{');
+    const last = rawText.lastIndexOf('}');
+    if (first !== -1 && last > first) {
+      try {
+        parsedJson = JSON.parse(rawText.slice(first, last + 1));
+      } catch {
+        parsedJson = null;
+      }
+    }
+  }
+
+  const validated = ConsultOutputSchema.safeParse(parsedJson);
+  const rawReply = validated.success ? validated.data.reply : rawText.slice(0, 600);
+  const cleanReply = rawReply
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/[*#`]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const bullets = validated.success
+    ? validated.data.bullets.map((b) => b.replace(/^[•\-*\d.)\s]+/, '').trim()).filter(Boolean).slice(0, 5)
+    : [];
+
+  const pickedIds: string[] = [];
+  if (validated.success) {
+    for (const id of validated.data.suggestedTemplateIds) {
+      if (validCandidateIds.has(id) && !pickedIds.includes(id)) {
+        pickedIds.push(id);
+      }
+      if (pickedIds.length >= 3) break;
+    }
+  }
+  // Ensure 2–3 valid catalog templates are always suggested when candidates exist
+  for (const cand of candidates) {
+    if (pickedIds.length >= Math.min(3, candidates.length)) break;
+    if (!pickedIds.includes(cand.id)) {
+      pickedIds.push(cand.id);
+    }
+  }
+
+  const topCandidate = pickedIds.length > 0 ? candidateById.get(pickedIds[0]) : undefined;
+  const suggestedDomain =
+    topCandidate?.domain || (validated.success ? validated.data.suggestedDomain : '') || '';
+
+  const rawFacts = validated.success ? validated.data.collectedFacts : undefined;
+  const cleanFact = (val?: string) => (val || '').replace(/[*#`]+/g, '').trim();
+  const collectedFacts: ConsultCollectedFacts = {
+    purpose: cleanFact(rawFacts?.purpose),
+    organization: cleanFact(rawFacts?.organization),
+    audience: cleanFact(rawFacts?.audience),
+    timeframe: cleanFact(rawFacts?.timeframe),
+    location: cleanFact(rawFacts?.location),
+    requirements: cleanFact(rawFacts?.requirements),
+  };
+
+  return {
+    reply: cleanReply || DRAFT_ASSISTANT_DEFAULT_DONE_REPLIES[langCode] || DRAFT_ASSISTANT_DEFAULT_DONE_REPLIES['vi-VN'],
+    bullets,
+    suggestedTemplateIds: pickedIds,
+    suggestedDomain,
+    isHealthQuery: Boolean(isHealthHint || (validated.success && validated.data.isHealthQuery)),
+    collectedFacts,
+    modelUsed,
+  };
+}
+
+
+
 

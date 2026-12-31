@@ -9,7 +9,6 @@ import {
   Layers,
   LogOut,
   Menu,
-  PenSquare,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ROLE_LABELS } from '../lib/format.ts';
@@ -47,7 +46,6 @@ const NAV_ITEMS: Array<{
   { id: 'overview', label: 'Tổng quan', icon: LayoutDashboard },
   { id: 'documents', label: 'Quản lý Đề cương', icon: FileText },
   { id: 'create', label: 'Tạo Đề cương mới', icon: FilePlus2 },
-  { id: 'editor', label: 'Trình soạn thảo', icon: PenSquare },
   { id: 'review', label: 'Kiểm duyệt & Duyệt', icon: CheckSquare },
   { id: 'audit', label: 'Lịch sử Phiên bản', icon: History },
   { id: 'templates', label: 'Quản lý Biểu mẫu', icon: Layers },
@@ -108,7 +106,7 @@ export function Sidebar({
           </div>
           <div className="min-w-0 leading-tight">
             <div className="truncate font-display text-[15px] font-bold tracking-tight text-slate-900 dark:text-white">
-              DocuFlow Enterprise
+              SyllabusAI
             </div>
             <div className="truncate text-[10.5px] text-slate-600 dark:text-white/65">
               Đại học Văn Lang
@@ -134,7 +132,7 @@ export function Sidebar({
         className="flex-1 overflow-y-auto px-3 py-3 space-y-0.5"
         aria-label="Điều hướng chính"
       >
-        {NAV_ITEMS.map((item) => {
+        {NAV_ITEMS.filter((item) => item.id !== 'llm' || user.role === 'admin').map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
           return (

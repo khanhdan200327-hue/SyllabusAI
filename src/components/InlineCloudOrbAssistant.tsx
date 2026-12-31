@@ -5,11 +5,13 @@ import {
   ExternalLink,
   Globe,
   Languages,
+  LayoutGrid,
   Loader2,
   Mic,
   MicOff,
   Play,
   Send,
+  Sparkles,
   Square,
   Trash2,
   Undo2,
@@ -19,14 +21,16 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import {
   CLOUD_ORB_STATUS_LABELS,
-  CLOUD_ORB_TEST_BUTTONS,
   CloudOrbFace,
   type CloudOrbEmotion,
 } from './CloudOrbFace.tsx';
 import { extractFriendlyError } from '../lib/format.ts';
 import {
+  consultAssistantWithAI,
   sendDraftAssistantMessage,
   synthesizeDraftAssistantSpeech,
+  type ConsultCollectedFacts,
+  type ConsultTemplateCandidate,
   type DraftAssistantAutoFill,
   type DraftAssistantLanguageCode,
   type DraftAssistantSourceLink,
@@ -165,7 +169,22 @@ function isShortGreetingOrTest(text: string): boolean {
 }
 
 type MicErrorKind = '' | 'denied' | 'iframe' | 'no-device' | 'unsupported' | 'other';
-type OrbMood = 'idle' | 'listening' | 'thinking' | 'speaking' | 'happy' | 'confused' | 'sleepy';
+type OrbMood =
+  | 'idle'
+  | 'listening'
+  | 'thinking'
+  | 'speaking'
+  | 'happy'
+  | 'confused'
+  | 'sleepy'
+  | 'curious'
+  | 'tickled'
+  | 'fainted'
+  | 'dizzy'
+  | 'panic'
+  | 'excited'
+  | 'bored'
+  | 'shy';
 
 export interface AutoFillReplacement {
   oldValue: string;
@@ -186,6 +205,17 @@ export interface AutoFillApplyPayload {
   spokenTranscript: string;
 }
 
+export interface ConsultationSyncPayload {
+  prompt: string;
+  reply: string;
+  bullets: string[];
+  suggestedTemplateIds: string[];
+  suggestedDomain: string;
+  isHealthQuery: boolean;
+  collectedFacts?: ConsultCollectedFacts;
+  language: DraftAssistantLanguageCode;
+}
+
 export interface InlineCloudOrbAssistantProps {
   title?: string;
   modeLabel: string;
@@ -194,6 +224,22 @@ export interface InlineCloudOrbAssistantProps {
   isOpen: boolean;
   onToggleOpen: () => void;
   hasDataHint?: boolean;
+  hasOpenDocument?: boolean;
+  onRequestCreateDocument?: (sourcePrompt: string, fromVoice: boolean) => void;
+  externalDraftPrompt?: { id: number; text: string } | null;
+  catalogCandidatesProvider?: (prompt: string) => {
+    suggestedDomain: string;
+    candidates: ConsultTemplateCandidate[];
+  };
+  resolveTemplateMeta?: (id: string) => {
+    id: string;
+    code: string;
+    title: string;
+    domain: string;
+  } | undefined;
+  onConsultationResult?: (payload: ConsultationSyncPayload) => void;
+  onAiAutoDraft?: (templateId?: string, prompt?: string) => void;
+  onOpenManualPicker?: (suggestedDomain?: string, prompt?: string) => void;
   onAutoFill: (payload: AutoFillApplyPayload) => void;
   canUndo?: boolean;
   onUndo?: () => void;
@@ -208,6 +254,8 @@ interface AssistantChatEntry {
   cacheKey?: string;
   sources?: DraftAssistantSourceLink[];
   ttsErrorDetail?: string;
+  ttsStatus?: string;
+  consultation?: ConsultationSyncPayload;
 }
 
 const MOTION_STORAGE_KEY = 'docuflow_mascot_motion_v1';
@@ -218,6 +266,7 @@ interface QuickReplyBundle {
   greetingText: string;
   directFill: string;
   slowFallback: string;
+  civilRefusal: string;
 }
 
 const QUICK_REPLIES_BY_LANG: Record<DraftAssistantLanguageCode, QuickReplyBundle> = {
@@ -228,7 +277,9 @@ const QUICK_REPLIES_BY_LANG: Record<DraftAssistantLanguageCode, QuickReplyBundle
       'Xin chào! Mình đã sẵn sàng hỗ trợ bạn soạn đề cương, cập nhật năm/chu kỳ hoặc tra cứu thông tin.',
     directFill: 'Đã chèn trực tiếp nội dung của bạn vào ô văn bản nguồn.',
     slowFallback:
-      'Trợ lý AI phản hồi chậm hoặc tạm thời gián đoạn — mình đã điền thẳng văn bản gốc vào ô nội dung nguồn để bạn không mất dữ liệu.',
+      'Trợ lý AI phản hồi chậm hoặc tạm thời lỗi. Vui lòng thử bấm gửi lại sau ít giây nhé.',
+    civilRefusal:
+      'Mình không hỗ trợ tạo giấy tờ tùy thân hoặc hộ tịch nhà nước (như CCCD, hộ chiếu, giấy đăng ký kết hôn, khai sinh). Bạn có thể chuyển sang mẫu thiệp hoặc giấy kỷ niệm cá nhân nhé.',
   },
   'en-US': {
     greetingVoice:
@@ -237,7 +288,9 @@ const QUICK_REPLIES_BY_LANG: Record<DraftAssistantLanguageCode, QuickReplyBundle
       "Hello! I'm ready to help you draft outlines, update cycles/years, or look up information.",
     directFill: 'Your text has been inserted directly into the source content box.',
     slowFallback:
-      'The AI assistant was slow or temporarily unavailable — I placed your original text directly into the source box so nothing is lost.',
+      'The AI assistant timed out or encountered an error. Please try sending your request again in a moment.',
+    civilRefusal:
+      'I cannot generate government IDs or civil registry documents (such as ID cards, passports, marriage or birth certificates). Please switch to a personal card or commemorative certificate template instead.',
   },
   'en-GB': {
     greetingVoice:
@@ -246,7 +299,9 @@ const QUICK_REPLIES_BY_LANG: Record<DraftAssistantLanguageCode, QuickReplyBundle
       "Hello! I'm ready to help you draft outlines, update cycles/years, or look up information.",
     directFill: 'Your text has been inserted directly into the source content box.',
     slowFallback:
-      'The AI assistant was slow or temporarily unavailable — I placed your original text directly into the source box so nothing is lost.',
+      'The AI assistant timed out or encountered an error. Please try sending your request again in a moment.',
+    civilRefusal:
+      'I cannot generate government IDs or civil registry documents (such as ID cards, passports, marriage or birth certificates). Please switch to a personal card or commemorative certificate template instead.',
   },
   'ja-JP': {
     greetingVoice:
@@ -255,7 +310,9 @@ const QUICK_REPLIES_BY_LANG: Record<DraftAssistantLanguageCode, QuickReplyBundle
       'こんにちは！文書の作成、年度や周期の更新、情報調査をお手伝いできます。',
     directFill: '入力内容をソーステキスト欄に直接反映しました。',
     slowFallback:
-      'AIの応答に時間がかかっているため、入力いただいた内容をそのままソース欄に保存しました。',
+      'AIの応答がタイムアウトまたはエラーになりました。少し待ってから再度お試しください。',
+    civilRefusal:
+      '公的な本人確認書類や戸籍書類（IDカード、パスポート、婚姻届、出生証明書など）は作成できません。個人用のメッセージカードや記念証書テンプレートをご利用ください。',
   },
   'ko-KR': {
     greetingVoice:
@@ -264,13 +321,17 @@ const QUICK_REPLIES_BY_LANG: Record<DraftAssistantLanguageCode, QuickReplyBundle
       '안녕하세요! 문서 작성, 연도/주기 업데이트, 정보 검색을 도와드릴 준비가 되었습니다.',
     directFill: '입력하신 내용을 원본 텍스트 상자에 바로 삽입했습니다.',
     slowFallback:
-      'AI 응답이 지연되어 입력하신 원문을 원본 입력란에 바로 저장했습니다.',
+      'AI 응답 시간이 초과되었거나 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.',
+    civilRefusal:
+      '신분증, 여권, 혼인신고서, 출생증명서 등 공적 신분·호적 문서는 생성할 수 없습니다. 개인용 카드나 기념 증서 템플릿으로 전환해 주세요.',
   },
   'zh-CN': {
     greetingVoice: '你好！我已经听清了，已将你刚才说的话填入源文本框，方便你核对或继续。',
     greetingText: '你好！我已准备好协助你起草文档、更新年份周期或检索资料。',
     directFill: '已将您的内容直接插入到源文本框中。',
-    slowFallback: 'AI 响应较慢或暂时中断，已将您的原文直接填入源文本框以免丢失。',
+    slowFallback: 'AI 响应超时或暂时出错，请稍后重试。',
+    civilRefusal:
+      '不支持生成政府身份证件或户籍证明（如身份证、护照、结婚证、出生证明）。建议改用个人贺卡或纪念证书模板。',
   },
   'fr-FR': {
     greetingVoice:
@@ -279,7 +340,9 @@ const QUICK_REPLIES_BY_LANG: Record<DraftAssistantLanguageCode, QuickReplyBundle
       'Bonjour ! Je suis prêt à vous aider à rédiger, mettre à jour les cycles ou rechercher des informations.',
     directFill: 'Votre texte a été inséré directement dans la zone de contenu source.',
     slowFallback:
-      "L'assistant IA a mis trop de temps à répondre — j'ai inséré votre texte d'origine directement dans la zone source.",
+      "L'assistant IA a expiré ou rencontré une erreur. Veuillez réessayer dans un instant.",
+    civilRefusal:
+      "Je ne peux pas créer de pièces d'identité ni d'actes d'état civil (carte d'identité, passeport, acte de mariage ou de naissance). Vous pouvez utiliser un modèle de carte ou de certificat souvenir personnel.",
   },
 };
 
@@ -344,6 +407,56 @@ function getSpeechLangOption(code: string | null | undefined): SpeechLanguageOpt
 
 function getQuickReplies(code: DraftAssistantLanguageCode): QuickReplyBundle {
   return QUICK_REPLIES_BY_LANG[code] ?? QUICK_REPLIES_BY_LANG['vi-VN'];
+}
+
+function isCivilOrIdentityDocRequest(rawText: string): boolean {
+  const normalized = (rawText || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase();
+  const blockedPatterns = [
+    /\bcccd\b/,
+    /\bcmnd\b/,
+    /can cuoc cong dan/,
+    /chung minh nhan dan/,
+    /ho chieu/,
+    /passport/,
+    /giay phep lai xe/,
+    /bang lai xe/,
+    /driver'?s? licen[cs]e/,
+    /giay khai sinh/,
+    /birth certificate/,
+    /giay\s+(?:dang ky\s+|chung nhan\s+)?ket hon/,
+    /dang ky ket hon/,
+    /marriage certificate/,
+    /giay chung tu/,
+    /death certificate/,
+    /so ho khau/,
+    /so do\b/,
+    /giay chung nhan quyen su dung dat/,
+    /quoc huy/,
+    /national id\b/,
+    /identity card/,
+    /id card\b/,
+    /acte de mariage/,
+    /acte de naissance/,
+    /carte d'identite/,
+    /passeport/,
+    /婚姻/,
+    /出生证/,
+    /身份证/,
+    /护照/,
+    /婚姻届/,
+    /出生証明/,
+    /パスポート/,
+    /혼인신고서/,
+    /출생증명서/,
+    /주민등록증/,
+    /여권/,
+  ];
+  return blockedPatterns.some((regex) => regex.test(normalized));
 }
 
 /**
@@ -461,29 +574,56 @@ export function InlineCloudOrbAssistant({
   selectedModel,
   isOpen,
   onToggleOpen,
+  hasOpenDocument = false,
+  onRequestCreateDocument,
+  externalDraftPrompt,
+  catalogCandidatesProvider,
+  resolveTemplateMeta,
+  onConsultationResult,
+  onAiAutoDraft,
+  onOpenManualPicker,
   onAutoFill,
   canUndo = false,
   onUndo,
 }: InlineCloudOrbAssistantProps) {
   const [input, setInput] = useState('');
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
+  const lastPrefillIdRef = useRef<number | null>(null);
   const [sending, setSending] = useState(false);
+
+  useEffect(() => {
+    if (!externalDraftPrompt) return;
+    if (lastPrefillIdRef.current === externalDraftPrompt.id) return;
+    lastPrefillIdRef.current = externalDraftPrompt.id;
+    setInput(externalDraftPrompt.text);
+    setTimeout(() => {
+      const el = inputRef.current;
+      if (el) {
+        el.focus();
+        const len = el.value.length;
+        try {
+          el.setSelectionRange(len, len);
+        } catch {
+          // ignore
+        }
+      }
+    }, 60);
+  }, [externalDraftPrompt]);
   const [isPreparingAudio, setIsPreparingAudio] = useState(false);
   const [useSearchGrounding, setUseSearchGrounding] = useState(false);
-  const [isSpeakerEnabled, setIsSpeakerEnabled] = useState<boolean>(() => {
-    try {
-      const saved = window.localStorage.getItem(SPEAKER_STORAGE_KEY);
-      if (saved === '0') return false;
-      if (saved === '1') return true;
-    } catch {
-      // ignore
-    }
-    return true;
-  });
+  const [isSpeakerEnabled, setIsSpeakerEnabled] = useState<boolean>(true);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [isRequestingMic, setIsRequestingMic] = useState(false);
   const [liveTranscript, setLiveTranscript] = useState('');
   const [messages, setMessages] = useState<AssistantChatEntry[]>([]);
+  useEffect(() => {
+    const el = chatScrollRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [messages.length, sending]);
   const [errorMsg, setErrorMsg] = useState('');
   const [micErrorKind, setMicErrorKind] = useState<MicErrorKind>('');
   const [autoFillBanner, setAutoFillBanner] = useState(false);
@@ -496,6 +636,205 @@ export function InlineCloudOrbAssistant({
   const [playingMessageId, setPlayingMessageId] = useState<string | null>(null);
 
   const [selectedLang, setSelectedLang] = useState<DraftAssistantLanguageCode>('vi-VN');
+  const [idleSeconds, setIdleSeconds] = useState(0);
+  const lastActionRef = useRef(Date.now());
+  const [pokeBubble, setPokeBubble] = useState<string | null>(null);
+  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+  const [isFainted, setIsFainted] = useState(false);
+  const [isBouncing, setIsBouncing] = useState(false);
+  const [isWakingUp, setIsWakingUp] = useState(false);
+  const [dragMood, setDragMood] = useState<CloudOrbEmotion | null>(null);
+  const [tiltDeg, setTiltDeg] = useState(0);
+  const [pupilOffset, setPupilOffset] = useState({ x: 0, y: 0 });
+  const [showSpinStars, setShowSpinStars] = useState(false);
+
+  const faintedTimerRef = useRef<number | null>(null);
+  const dragStartRef = useRef({ x: 0, y: 0 });
+  const orbCenterRef = useRef({ x: 0, y: 0 });
+  const lastAngleRef = useRef(0);
+  const totalAngleRef = useRef(0);
+  const peakHeightRef = useRef(0);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const inactive = Math.floor((Date.now() - lastActionRef.current) / 1000);
+      setIdleSeconds(inactive);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const bumpActivity = () => {
+    lastActionRef.current = Date.now();
+    setIdleSeconds(0);
+    if (pokeBubble && !isFainted) setPokeBubble(null);
+  };
+
+  const triggerFaint = () => {
+    setIsDragging(false);
+    setIsBouncing(true);
+    setDragOffset({ x: 0, y: 0 });
+    setTiltDeg(0);
+    setPupilOffset({ x: 0, y: 0 });
+    setShowSpinStars(false);
+
+    window.setTimeout(() => {
+      setIsBouncing(false);
+      setIsFainted(true);
+      setDragMood(null);
+      setPokeBubble('Á... xỉu rồi, quay nhẹ tay thôi!');
+
+      if (faintedTimerRef.current !== null) {
+        window.clearTimeout(faintedTimerRef.current);
+      }
+      faintedTimerRef.current = window.setTimeout(() => {
+        wakeUpFromFaint();
+      }, 4000);
+    }, 320);
+  };
+
+  const wakeUpFromFaint = () => {
+    if (faintedTimerRef.current !== null) {
+      window.clearTimeout(faintedTimerRef.current);
+      faintedTimerRef.current = null;
+    }
+    setIsFainted(false);
+    setIsWakingUp(true);
+    setPokeBubble('Oa... tỉnh dậy rồi nè!');
+    setDragMood(null);
+    setOrbMood('curious');
+    window.setTimeout(() => {
+      setIsWakingUp(false);
+      setOrbMood('happy');
+      window.setTimeout(() => {
+        setOrbMood('idle');
+        setPokeBubble(null);
+      }, 1500);
+    }, 600);
+  };
+
+  const handlePointerDown = (e: React.PointerEvent) => {
+    bumpActivity();
+    if (isFainted) {
+      wakeUpFromFaint();
+      return;
+    }
+    const target = e.currentTarget as HTMLElement;
+    try {
+      target.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    const rect = target.getBoundingClientRect();
+    orbCenterRef.current = {
+      x: rect.left + rect.width / 2,
+      y: rect.top + rect.height / 2,
+    };
+    dragStartRef.current = { x: e.clientX, y: e.clientY };
+    const startAngle =
+      Math.atan2(e.clientY - orbCenterRef.current.y, e.clientX - orbCenterRef.current.x) *
+      (180 / Math.PI);
+    lastAngleRef.current = startAngle;
+    totalAngleRef.current = 0;
+    peakHeightRef.current = 0;
+    setIsDragging(true);
+    setIsBouncing(false);
+    setShowSpinStars(false);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    if (!isDragging || isFainted) return;
+    const dx = e.clientX - dragStartRef.current.x;
+    const dy = e.clientY - dragStartRef.current.y;
+    peakHeightRef.current = Math.max(peakHeightRef.current, -dy);
+
+    const curAngle =
+      Math.atan2(e.clientY - orbCenterRef.current.y, e.clientX - orbCenterRef.current.x) *
+      (180 / Math.PI);
+    let diff = curAngle - lastAngleRef.current;
+    if (diff > 180) diff -= 360;
+    if (diff < -180) diff += 360;
+    totalAngleRef.current += diff;
+    lastAngleRef.current = curAngle;
+
+    const absAngle = Math.abs(totalAngleRef.current);
+    const cappedX = Math.max(-100, Math.min(100, dx));
+    const cappedY = Math.max(-120, Math.min(30, dy));
+    setDragOffset({ x: cappedX, y: cappedY });
+
+    const calculatedTilt = Math.max(
+      -35,
+      Math.min(35, dx * 0.25 + (totalAngleRef.current % 360) * 0.08)
+    );
+    setTiltDeg(calculatedTilt);
+
+    const px = Math.max(-6, Math.min(6, (e.clientX - orbCenterRef.current.x) / 16));
+    const py = Math.max(-6, Math.min(6, (e.clientY - orbCenterRef.current.y) / 16));
+    setPupilOffset({ x: px, y: py });
+
+    if (absAngle >= 120) {
+      setShowSpinStars(true);
+    }
+
+    if (absAngle >= 300) {
+      setDragMood('dizzy');
+    } else if (-dy >= 40) {
+      setDragMood('panic');
+    } else {
+      setDragMood('curious');
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent) => {
+    if (!isDragging) return;
+    setIsDragging(false);
+    try {
+      (e.target as HTMLElement).releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+
+    const absAngle = Math.abs(totalAngleRef.current);
+    const peakHeight = peakHeightRef.current;
+
+    if (peakHeight >= 60 || absAngle >= 300) {
+      triggerFaint();
+      return;
+    }
+
+    setDragOffset({ x: 0, y: 0 });
+    setTiltDeg(0);
+    setPupilOffset({ x: 0, y: 0 });
+    setShowSpinStars(false);
+    setDragMood(null);
+    triggerHappyThenIdle();
+  };
+
+  const handleOrbClick = () => {
+    bumpActivity();
+    if (isFainted) {
+      wakeUpFromFaint();
+      return;
+    }
+    setOrbMood('tickled');
+    const ticklePhrasesByLang: Record<DraftAssistantLanguageCode, string> = {
+      'vi-VN': 'Hi hi... nhột quá!',
+      'en-US': 'Hehe... that tickles!',
+      'en-GB': 'Hehe... that tickles!',
+      'ja-JP': 'くすぐったいよ〜！',
+      'ko-KR': '간지러워요~!',
+      'zh-CN': '哈哈... 好痒呀！',
+      'fr-FR': 'Hi hi... ça chatouille !',
+    };
+    setPokeBubble(ticklePhrasesByLang[selectedLang] || 'Hi hi... nhột quá!');
+    window.setTimeout(() => {
+      setOrbMood('happy');
+      window.setTimeout(() => {
+        setOrbMood('idle');
+        setPokeBubble(null);
+      }, 1200);
+    }, 1500);
+  };
 
   const [animationsEnabled, setAnimationsEnabled] = useState<boolean>(() => {
     try {
@@ -697,19 +1036,29 @@ export function InlineCloudOrbAssistant({
 
   const mappedOrbEmotion: CloudOrbEmotion = manualEmotion
     ? manualEmotion
-    : isListening
-      ? 'listening'
-      : sending || isPreparingAudio
-        ? 'thinking'
-        : isSpeaking
-          ? 'speaking'
-          : errorMsg
-            ? 'confused'
-            : orbMood === 'happy'
-              ? 'celebrating'
-              : orbMood === 'sleepy'
-                ? 'sleepy'
-                : 'idle';
+    : isFainted
+      ? 'fainted'
+      : isDragging
+        ? dragMood || 'curious'
+        : isWakingUp
+          ? 'curious'
+          : isListening
+            ? 'listening'
+            : sending || isPreparingAudio
+              ? 'thinking'
+              : isSpeaking
+                ? 'speaking'
+                : errorMsg
+                  ? 'confused'
+                  : idleSeconds >= 90
+                    ? 'sleepy'
+                    : idleSeconds >= 35
+                      ? 'bored'
+                      : orbMood === 'tickled'
+                        ? 'tickled'
+                        : orbMood === 'happy'
+                          ? 'happy'
+                          : 'idle';
 
   const statusText = sending
     ? useSearchGrounding
@@ -736,77 +1085,115 @@ export function InlineCloudOrbAssistant({
     errMessage?: string
   ): boolean => {
     appendMessageOnce(entry);
-    if (errMessage) {
-      setMessages((prev) =>
-        prev.map((m) => (m.id === entry.id ? { ...m, ttsErrorDetail: errMessage } : m))
-      );
-    }
-
-    if (!lang.toLowerCase().startsWith('vi')) {
-      return false;
-    }
+    const initialStatus = errMessage ? `TTS lỗi: ${errMessage}` : 'TTS: Chuẩn bị browser voice...';
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === entry.id
+          ? { ...m, ttsErrorDetail: errMessage, ttsStatus: m.ttsStatus || initialStatus }
+          : m
+      )
+    );
 
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === entry.id
+            ? { ...m, ttsStatus: 'TTS lỗi: Trình duyệt không hỗ trợ Web Speech API' }
+            : m
+        )
+      );
       return false;
     }
     try {
       const synth = window.speechSynthesis;
-      const loaded = synth.getVoices();
-      const voices = loaded.length > 0 ? loaded : voicesRef.current;
-      if (loaded.length > 0) voicesRef.current = loaded;
+      synth.cancel();
 
-      const viVoice = voices.find((v) =>
-        v.lang.replace('_', '-').toLowerCase().startsWith('vi')
-      );
-      if (!viVoice) {
-        return false;
-      }
+      window.setTimeout(() => {
+        if (turnId !== activeTurnIdRef.current) return;
+        try {
+          const shortLang = lang.slice(0, 2).toLowerCase();
+          const loaded = synth.getVoices();
+          const voices = loaded.length > 0 ? loaded : voicesRef.current;
+          if (loaded.length > 0) voicesRef.current = loaded;
 
-      const utter = new SpeechSynthesisUtterance(ttsText);
-      utter.lang = lang;
-      utter.voice = viVoice;
-      utter.rate = 1.02;
+          const matchedVoice =
+            voices.find((v) => v.lang.replace('_', '-').toLowerCase().startsWith(shortLang)) ||
+            voices.find((v) => v.lang.toLowerCase().includes(shortLang));
 
-      let started = false;
-      const startWatchdog = window.setTimeout(() => {
-        if (!started && turnId === activeTurnIdRef.current) {
+          const utter = new SpeechSynthesisUtterance(ttsText);
+          utter.lang = lang;
+          if (matchedVoice) {
+            utter.voice = matchedVoice;
+          }
+          utter.rate = 1.0;
+
+          let started = false;
+          const startWatchdog = window.setTimeout(() => {
+            if (!started && turnId === activeTurnIdRef.current) {
+              setIsPreparingAudio(false);
+              setIsSpeaking(false);
+              setPlayingMessageId(null);
+              triggerHappyThenIdle();
+            }
+          }, 2500);
+
+          utter.onstart = () => {
+            started = true;
+            window.clearTimeout(startWatchdog);
+            if (turnId !== activeTurnIdRef.current) return;
+            setIsPreparingAudio(false);
+            setIsSpeaking(true);
+            setPlayingMessageId(entry.id);
+            setOrbMood('speaking');
+            setMessages((prev) =>
+              prev.map((m) => (m.id === entry.id ? { ...m, ttsStatus: 'TTS: OK (browser)' } : m))
+            );
+          };
+          utter.onend = () => {
+            window.clearTimeout(startWatchdog);
+            if (turnId !== activeTurnIdRef.current) return;
+            setIsPreparingAudio(false);
+            setIsSpeaking(false);
+            setPlayingMessageId(null);
+            triggerHappyThenIdle();
+          };
+          utter.onerror = (e) => {
+            window.clearTimeout(startWatchdog);
+            if (turnId !== activeTurnIdRef.current) return;
+            setIsPreparingAudio(false);
+            setIsSpeaking(false);
+            setPlayingMessageId(null);
+            setOrbMood('idle');
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === entry.id
+                  ? {
+                      ...m,
+                      ttsStatus: `TTS lỗi: ${errMessage ? `${errMessage} / ` : ''}browser speech (${e.error})`,
+                    }
+                  : m
+              )
+            );
+          };
+
+          synth.speak(utter);
+        } catch (innerErr) {
+          const msg = innerErr instanceof Error ? innerErr.message : String(innerErr);
           setIsPreparingAudio(false);
           setIsSpeaking(false);
           setPlayingMessageId(null);
-          triggerHappyThenIdle();
+          setOrbMood('idle');
+          setMessages((prev) =>
+            prev.map((m) => (m.id === entry.id ? { ...m, ttsStatus: `TTS lỗi: ${msg}` } : m))
+          );
         }
-      }, 2200);
-
-      utter.onstart = () => {
-        started = true;
-        window.clearTimeout(startWatchdog);
-        if (turnId !== activeTurnIdRef.current) return;
-        setIsPreparingAudio(false);
-        setIsSpeaking(true);
-        setPlayingMessageId(entry.id);
-        setOrbMood('speaking');
-      };
-      utter.onend = () => {
-        window.clearTimeout(startWatchdog);
-        if (turnId !== activeTurnIdRef.current) return;
-        setIsPreparingAudio(false);
-        setIsSpeaking(false);
-        setPlayingMessageId(null);
-        triggerHappyThenIdle();
-      };
-      utter.onerror = () => {
-        window.clearTimeout(startWatchdog);
-        if (turnId !== activeTurnIdRef.current) return;
-        setIsPreparingAudio(false);
-        setIsSpeaking(false);
-        setPlayingMessageId(null);
-        setOrbMood('idle');
-      };
-
-      synth.cancel();
-      synth.speak(utter);
+      }, 60);
       return true;
-    } catch {
+    } catch (synthErr) {
+      const msg = synthErr instanceof Error ? synthErr.message : String(synthErr);
+      setMessages((prev) =>
+        prev.map((m) => (m.id === entry.id ? { ...m, ttsStatus: `TTS lỗi: ${msg}` } : m))
+      );
       return false;
     }
   };
@@ -840,7 +1227,7 @@ export function InlineCloudOrbAssistant({
       try {
         const blob = await synthesizeDraftAssistantSpeech(
           { text: ttsText, language: lang },
-          11000,
+          10000,
           signal
         );
         if (turnId !== activeTurnIdRef.current) return;
@@ -879,6 +1266,11 @@ export function InlineCloudOrbAssistant({
       setIsSpeaking(true);
       setPlayingMessageId(preparedEntry.id);
       setOrbMood('speaking');
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === preparedEntry.id ? { ...m, ttsStatus: 'TTS: OK (server)' } : m
+        )
+      );
     };
     audio.onended = () => {
       if (turnId !== activeTurnIdRef.current) return;
@@ -938,6 +1330,9 @@ export function InlineCloudOrbAssistant({
     const controller = new AbortController();
     abortRef.current = controller;
     setErrorMsg('');
+    setMessages((prev) =>
+      prev.map((m) => (m.id === entry.id ? { ...m, ttsStatus: undefined } : m))
+    );
     await speakReply(entry.text, selectedLang, {
       turnId,
       entry,
@@ -1004,7 +1399,8 @@ export function InlineCloudOrbAssistant({
 
     const deliverAssistantReply = async (
       replyText: string,
-      sources?: DraftAssistantSourceLink[]
+      sources?: DraftAssistantSourceLink[],
+      consultation?: ConsultationSyncPayload
     ) => {
       if (turnId !== activeTurnIdRef.current) return;
       const ttsText = buildTtsText(replyText, 120);
@@ -1016,6 +1412,7 @@ export function InlineCloudOrbAssistant({
         ttsText,
         cacheKey,
         sources,
+        consultation,
       };
 
       // Hiển thị chữ trả lời ngay lập tức (không chờ TTS tải xong) và giữ nút Nghe lại
@@ -1033,7 +1430,7 @@ export function InlineCloudOrbAssistant({
         return;
       }
 
-      // Nếu nút Loa đang BẬT: đọc qua Gemini TTS (gemini-3.5-flash-lite / 5s) hoặc fallback ngay sang window.speechSynthesis
+      // Nếu nút Loa đang BẬT: đọc qua Gemini TTS (gemini-3.8-flash-lite-tts) hoặc fallback ngay sang window.speechSynthesis
       setSending(false);
       await speakReply(replyText, selectedLang, {
         turnId,
@@ -1042,15 +1439,113 @@ export function InlineCloudOrbAssistant({
       });
     };
 
+    // Chặn giấy tờ tùy thân / hộ tịch nhà nước: KHÔNG dán vào ô nguồn, từ chối lịch sự bằng selectedLang
+    if (isCivilOrIdentityDocRequest(prompt)) {
+      const refusalText = getQuickReplies(selectedLang).civilRefusal;
+      setLiveTranscript('');
+      setErrorMsg(refusalText);
+      await deliverAssistantReply(refusalText);
+      return;
+    }
+
+    // Phân biệt rõ: yêu cầu SỬA CHI TIẾT CỤ THỂ (oldValue -> newValue) vs TẠO / SOẠN TÀI LIỆU MỚI
+    const stripVn = (s: string) =>
+      s
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/Đ/g, 'D')
+        .toLowerCase()
+        .trim();
+
+    const asciiPrompt = stripVn(prompt);
+    const isSpecificEditCmd =
+      /\b(doi|thay|sua|chinh|cap nhat)\b[\s\S]{1,40}\b(thanh|sang|bang|len|ve|->)\b/.test(asciiPrompt) ||
+      Boolean(parseVietnameseCycleCommand(prompt).oldCycle && parseVietnameseCycleCommand(prompt).newCycle);
+
+    const isCreateDocCmd =
+      !isSpecificEditCmd &&
+      /^(?:hay\s+|vui long\s+|xin\s+|giup toi\s+|toi muon\s+|minh muon\s+|em muon\s+|anh muon\s+|chi muon\s+|ban hay\s+|can\s+)*(?:tao|soan thao|soan|lap|viet|xay dung|lam|create|draft|write)\b/.test(
+        asciiPrompt
+      );
+
     // Câu ngắn / chào hỏi: tạo reply tức thì theo bảng map selectedLang rồi đi đúng luồng đồng bộ loa
     if (isShortGreetingOrTest(prompt)) {
       const quick = getQuickReplies(selectedLang);
       const quickReply = fromVoice ? quick.greetingVoice : quick.greetingText;
-      if (fromVoice) {
+      if (fromVoice && hasOpenDocument) {
         applyDirectTextFill(prompt, true, 'Đã tự động điền nội dung vừa nói');
       }
       setLiveTranscript('');
       await deliverAssistantReply(quickReply);
+      return;
+    }
+
+    // LUỒNG TƯ VẤN TRƯỚC: Khi chưa mở tài liệu (hoặc người dùng yêu cầu tạo/tư vấn mẫu mới),
+    // KHÔNG nhảy thẳng sang Bước 1/Bước 2 ngay lập tức — hãy gọi Gemini 3.5 Flash-Lite tư vấn trước!
+    const shouldConsultFirst =
+      Boolean(onConsultationResult || onAiAutoDraft || onOpenManualPicker) &&
+      (!hasOpenDocument || isCreateDocCmd);
+
+    if (shouldConsultFirst) {
+      setLiveTranscript('');
+      setSending(true);
+      setOrbMood('thinking');
+      try {
+        const provided = catalogCandidatesProvider
+          ? catalogCandidatesProvider(prompt)
+          : { suggestedDomain: '', candidates: [] };
+        const consultRes = await consultAssistantWithAI(
+          {
+            message: prompt,
+            history: history.slice(-6),
+            language: selectedLang,
+            candidateTemplates: provided.candidates,
+          },
+          20000,
+          controller.signal
+        );
+        if (turnId !== activeTurnIdRef.current) return;
+
+        const syncPayload: ConsultationSyncPayload = {
+          prompt,
+          reply: consultRes.reply,
+          bullets: consultRes.bullets || [],
+          suggestedTemplateIds: consultRes.suggestedTemplateIds || [],
+          suggestedDomain: consultRes.suggestedDomain || provided.suggestedDomain || '',
+          isHealthQuery: Boolean(consultRes.isHealthQuery),
+          collectedFacts: consultRes.collectedFacts,
+          language: selectedLang,
+        };
+        onConsultationResult?.(syncPayload);
+        setSending(false);
+        await deliverAssistantReply(consultRes.reply, [], syncPayload);
+        return;
+      } catch (err) {
+        if (turnId !== activeTurnIdRef.current || isAbortError(err)) return;
+        const reason = extractFriendlyError(err);
+        const fallbackReply = getQuickReplies(selectedLang).slowFallback;
+        setErrorMsg(`${fallbackReply} (${reason})`);
+        setSending(false);
+        await deliverAssistantReply(fallbackReply);
+        return;
+      } finally {
+        if (turnId === activeTurnIdRef.current) {
+          setSending(false);
+          setLiveTranscript('');
+        }
+      }
+    }
+
+    // Fallback khi không dùng luồng tư vấn trước
+    if (isCreateDocCmd && onRequestCreateDocument) {
+      setLiveTranscript('');
+      onRequestCreateDocument(prompt, fromVoice);
+      const replyText =
+        selectedLang.startsWith('vi')
+          ? 'Đã ghi nhận yêu cầu của bạn. Vui lòng chọn định dạng xuất (Word / PDF) ở Bước 1, sau đó bấm Tiếp tục để chọn biểu mẫu phù hợp đã lọc sẵn.'
+          : 'Got it. Please choose your export format (Word / PDF) in Step 1, then click Continue to pick from pre-filtered templates.';
+      await deliverAssistantReply(replyText);
       return;
     }
 
@@ -1063,11 +1558,11 @@ export function InlineCloudOrbAssistant({
           history: history.slice(-8),
           contextSummary,
           useSearchGrounding,
-          model: selectedModel,
+          model: selectedModel || 'gemini-3.5-flash-lite',
           fromVoice,
           language: selectedLang,
         },
-        25000,
+        15000,
         controller.signal
       );
 
@@ -1126,31 +1621,29 @@ export function InlineCloudOrbAssistant({
         formattedSections ||
         (fromVoice && !hasStructuredEdits ? res.reply.trim() : undefined);
 
-      const shouldApply = Boolean(insertText || hasStructuredEdits);
+      // Chỉ chạy nhánh sửa giá trị (oldValue -> newValue) khi thực sự đang mở tài liệu có sẵn
+      const hasExplicitReplacements = uniqueReplacements.length > 0 || Boolean(oldCycle && newCycle);
+      const shouldApply = Boolean(hasOpenDocument && hasExplicitReplacements);
 
       if (shouldApply) {
         onAutoFill({
-          insertText,
+          insertText: undefined,
           oldCycle,
           newCycle,
           suggestedTitle,
           sections: mergedSections,
           replacements: uniqueReplacements.length > 0 ? uniqueReplacements : undefined,
           fieldUpdates: uniqueReplacements.length > 0 ? uniqueReplacements : undefined,
-          autoRunUpdate,
+          autoRunUpdate: Boolean(autoRunUpdate && hasExplicitReplacements),
           fromVoice,
           spokenTranscript: prompt,
         });
         setAutoFillBannerLabel(
-          autoRunUpdate
-            ? 'Đã áp dụng thay đổi và kích hoạt cập nhật tự động'
-            : uniqueReplacements.length > 0
-              ? `Đã tự động cập nhật ${uniqueReplacements.length} chi tiết (có thể Hoàn tác)`
-              : mergedSections
-                ? 'Đã soạn/cập nhật nội dung và điền vào biểu mẫu'
-                : 'Đã tự động điền nội dung vừa nói'
+          `Đã tự động cập nhật ${uniqueReplacements.length || 1} chi tiết trên tài liệu đang mở (có thể Hoàn tác)`
         );
         setAutoFillBanner(true);
+      } else if (!hasOpenDocument && onRequestCreateDocument && !onConsultationResult && prompt.length >= 12) {
+        onRequestCreateDocument(prompt, fromVoice);
       }
 
       setSending(false);
@@ -1158,28 +1651,8 @@ export function InlineCloudOrbAssistant({
     } catch (err) {
       if (turnId !== activeTurnIdRef.current || isAbortError(err)) return;
       const reason = extractFriendlyError(err);
-      const cycleFallback = parseVietnameseCycleCommand(prompt);
-      const autoRunFallback = detectAutoRunCommand(prompt);
-      if (cycleFallback.oldCycle || cycleFallback.newCycle || autoRunFallback) {
-        onAutoFill({
-          oldCycle: cycleFallback.oldCycle,
-          newCycle: cycleFallback.newCycle,
-          insertText: autoRunFallback ? undefined : prompt,
-          autoRunUpdate: autoRunFallback,
-          fromVoice,
-          spokenTranscript: prompt,
-        });
-      } else {
-        onAutoFill({
-          insertText: prompt,
-          fromVoice,
-          spokenTranscript: prompt,
-        });
-      }
       const fallbackReply = getQuickReplies(selectedLang).slowFallback;
-      setAutoFillBannerLabel('Đã điền thẳng nội dung gốc (có thể Hoàn tác)');
-      setAutoFillBanner(true);
-      setErrorMsg(`Không gọi được AI (${reason}). Đã điền trực tiếp văn bản gốc vào ô nguồn.`);
+      setErrorMsg(`${fallbackReply} (${reason})`);
       setSending(false);
       await deliverAssistantReply(fallbackReply);
     } finally {
@@ -1404,17 +1877,47 @@ export function InlineCloudOrbAssistant({
         <div className="border-t border-white/10 bg-[radial-gradient(ellipse_at_top,_rgba(14,165,233,0.16),_rgba(7,13,24,1)_62%)] px-4 pb-4 pt-3 space-y-3">
           {/* Orb centerpiece on deep dark background */}
           <div className="flex flex-col items-center">
+          <div
+            className={`relative flex flex-col items-center cursor-grab active:cursor-grabbing select-none ${
+              isBouncing ? 'animate-bounce' : ''
+            } ${isWakingUp ? 'animate-pulse' : ''}`}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
+            onClick={handleOrbClick}
+            style={{
+              transform: isDragging
+                ? `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0px) scale(1.05)`
+                : isFainted
+                  ? 'translate3d(0px, 10px, 0px)'
+                  : 'translate3d(0px, 0px, 0px) scale(1)',
+              transition: isDragging ? 'none' : 'transform 0.45s cubic-bezier(0.175, 0.885, 0.32, 1.275)',
+            }}
+          >
+            {pokeBubble && (
+              <div className="absolute -top-11 z-30 rounded-xl bg-sky-500 px-3 py-1 text-xs font-semibold text-slate-950 shadow-lg animate-bounce whitespace-nowrap">
+                {pokeBubble}
+                <div className="absolute -bottom-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 bg-sky-500" />
+              </div>
+            )}
             <CloudOrbFace
               emotion={mappedOrbEmotion}
               size={172}
               animationsEnabled={animationsEnabled}
-              onClick={() => void toggleMic()}
+              pupilOffset={pupilOffset}
+              showSpinStars={showSpinStars}
+              isDragging={isDragging}
+              tiltDeg={tiltDeg}
               title={
-                isListening
-                  ? 'Chạm để dừng nghe'
-                  : `Chạm để nói (${activeLangOption.label})`
+                isFainted
+                  ? 'Bấm để đánh thức quả cầu!'
+                  : isListening
+                    ? 'Chạm để dừng nghe'
+                    : `Giữ và quay vòng để chơi cùng pet (${activeLangOption.label})`
               }
             />
+          </div>
 
             {/* Status label directly below orb */}
             <div className="mt-0.5 text-center text-xs font-medium text-sky-100/90">
@@ -1539,40 +2042,17 @@ export function InlineCloudOrbAssistant({
             </label>
           </div>
 
-          {/* Quick 6 Emotion Test Buttons + Motion toggle */}
-          <div className="space-y-1.5 pt-0.5">
-            <div className="flex flex-wrap items-center justify-center gap-1">
-              {CLOUD_ORB_TEST_BUTTONS.map((btn) => {
-                const active = manualEmotion === btn.emotion;
-                return (
-                  <button
-                    key={btn.emotion}
-                    type="button"
-                    onClick={() =>
-                      setManualEmotion((prev) => (prev === btn.emotion ? null : btn.emotion))
-                    }
-                    className={`rounded-md border px-2 py-0.5 text-[10.5px] font-medium transition-colors ${
-                      active
-                        ? 'border-sky-300 bg-sky-500/30 text-white'
-                        : 'border-white/12 bg-slate-900/70 text-slate-300 hover:border-sky-400/50 hover:text-white'
-                    }`}
-                  >
-                    {btn.label}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="flex justify-center">
-              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10.5px] text-slate-400 select-none">
-                <input
-                  type="checkbox"
-                  checked={animationsEnabled}
-                  onChange={(e) => setAnimationsEnabled(e.target.checked)}
-                  className="h-3 w-3 accent-sky-400"
-                />
-                <span>Hiệu ứng chuyển động quả cầu</span>
-              </label>
-            </div>
+          {/* Motion toggle */}
+          <div className="flex justify-center pt-0.5">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[10.5px] text-slate-400 select-none">
+              <input
+                type="checkbox"
+                checked={animationsEnabled}
+                onChange={(e) => setAnimationsEnabled(e.target.checked)}
+                className="h-3 w-3 accent-sky-400"
+              />
+              <span>Hiệu ứng chuyển động quả cầu</span>
+            </label>
           </div>
 
           {/* Auto-fill confirmation banner with Undo */}
@@ -1613,12 +2093,18 @@ export function InlineCloudOrbAssistant({
             </div>
           )}
 
-          {/* Chat messages */}
+          {/* Chat messages — expanded spacious area for comfortable multi-turn consultation */}
           {messages.length > 0 && (
-            <div className="max-h-60 space-y-2.5 overflow-y-auto rounded-lg border border-white/12 bg-slate-950/70 p-3 text-xs">
+            <div
+              ref={chatScrollRef}
+              className="min-h-[240px] max-h-[440px] space-y-3 overflow-y-auto rounded-xl border border-white/14 bg-slate-950/75 p-3.5 text-[12.5px]"
+            >
               {messages.map((msg) =>
                 msg.role === 'user' ? (
-                  <div key={msg.id} className="text-slate-300">
+                  <div
+                    key={msg.id}
+                    className="rounded-lg border border-sky-400/20 bg-sky-950/35 px-3 py-2 text-slate-200 leading-relaxed"
+                  >
                     <span className="font-semibold text-sky-300">
                       {msg.fromVoice ? 'Bạn vừa nói: ' : 'Bạn vừa nhập: '}
                     </span>
@@ -1627,11 +2113,74 @@ export function InlineCloudOrbAssistant({
                 ) : (
                   <div
                     key={msg.id}
-                    className="space-y-1.5 rounded-md border border-white/8 bg-white/[0.03] p-2.5"
+                    className="space-y-2 rounded-lg border border-white/10 bg-white/[0.04] p-3"
                   >
                     <div className="whitespace-pre-wrap leading-relaxed text-slate-100">
                       {msg.text}
                     </div>
+                    {msg.consultation && (
+                      <div className="space-y-2 rounded-md border border-sky-400/20 bg-slate-900/75 p-2.5">
+                        {msg.consultation.isHealthQuery && (
+                          <div className="rounded border border-amber-400/35 bg-amber-500/12 px-2 py-1 text-[10.5px] leading-snug text-amber-200">
+                            Lưu ý an toàn: Thông tin chỉ mang tính tham khảo chung, không thay thế chẩn đoán hay đơn thuốc từ bác sĩ.
+                          </div>
+                        )}
+                        {msg.consultation.bullets.length > 0 && (
+                          <ul className="space-y-1 pl-3.5 text-[11.5px] leading-relaxed text-slate-200 list-disc">
+                            {msg.consultation.bullets.map((b, bi) => (
+                              <li key={bi}>{b}</li>
+                            ))}
+                          </ul>
+                        )}
+                        {msg.consultation.suggestedTemplateIds.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 pt-0.5">
+                            {msg.consultation.suggestedTemplateIds.map((tplId) => {
+                              const meta = resolveTemplateMeta?.(tplId);
+                              if (!meta) return null;
+                              return (
+                                <button
+                                  key={tplId}
+                                  type="button"
+                                  onClick={() => onAiAutoDraft?.(tplId, msg.consultation?.prompt)}
+                                  className="inline-flex max-w-full items-center gap-1 rounded border border-emerald-400/35 bg-emerald-500/12 px-2 py-0.5 text-[11px] font-medium text-emerald-100 hover:bg-emerald-500/25"
+                                >
+                                  <span className="font-mono text-emerald-300">{meta.code}</span>
+                                  <span className="truncate max-w-[210px]">{meta.title}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onAiAutoDraft?.(
+                                msg.consultation?.suggestedTemplateIds[0],
+                                msg.consultation?.prompt
+                              )
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500 px-2.5 py-1.5 text-[11px] font-semibold text-slate-950 hover:bg-emerald-400"
+                          >
+                            <Sparkles className="h-3 w-3" />
+                            <span>Tự điền &amp; mở chỉnh sửa</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenManualPicker?.(
+                                msg.consultation?.suggestedDomain,
+                                msg.consultation?.prompt
+                              )
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-md border border-sky-300/40 bg-sky-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-sky-100 hover:bg-sky-500/28"
+                          >
+                            <LayoutGrid className="h-3 w-3" />
+                            <span>Xem thêm mẫu khác trong kho</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
@@ -1656,6 +2205,11 @@ export function InlineCloudOrbAssistant({
                         )}
                       </button>
                     </div>
+                    {msg.ttsStatus && (
+                      <div className="text-[10px] font-mono leading-snug text-slate-400 break-words">
+                        {msg.ttsStatus}
+                      </div>
+                    )}
                     {msg.sources && msg.sources.length > 0 && (
                       <div className="border-t border-white/10 pt-1.5 space-y-1">
                         <div className="text-[10.5px] font-semibold text-sky-300">
@@ -1683,38 +2237,43 @@ export function InlineCloudOrbAssistant({
             </div>
           )}
 
-          {/* Compact text input + direct fill button */}
+          {/* Spacious multi-line text input + send + direct fill button */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
               unlockAudioContext();
               void submitPrompt(input, false);
             }}
-            className="space-y-2 pt-0.5"
+            className="space-y-2 pt-1"
           >
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
+            <div className="flex items-end gap-2">
+              <textarea
+                ref={inputRef}
+                rows={3}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
                     unlockAudioContext();
+                    if (!sending && input.trim()) {
+                      void submitPrompt(input, false);
+                    }
                   }
                 }}
                 disabled={sending}
-                placeholder={`Nhắn gọn cho AI trong ${modeLabel}...`}
-                className="flex-1 rounded-lg border border-white/16 bg-slate-900/90 px-3 py-2 text-xs text-white placeholder:text-slate-400 focus:border-sky-400 focus:outline-none"
+                placeholder={`Mô tả nhu cầu, đơn vị, đối tượng, thời gian hoặc yêu cầu riêng trong ${modeLabel}... (Enter để gửi, Shift+Enter xuống dòng)`}
+                className="flex-1 min-h-[76px] max-h-[160px] resize-y rounded-xl border border-white/18 bg-slate-900/90 px-3.5 py-2.5 text-xs leading-relaxed text-white placeholder:text-slate-400 focus:border-sky-400 focus:outline-none"
               />
               <button
                 type="submit"
                 onClick={unlockAudioContext}
                 disabled={sending || !input.trim()}
                 aria-label="Gửi yêu cầu"
-                title="Nhờ AI biên tập và điền"
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-45"
+                title="Gửi cho Trợ lý AI tư vấn & thu thập thông tin"
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-45 transition-colors"
               >
-                <Send className="h-4 w-4" />
+                <Send className="h-4.5 w-4.5" />
               </button>
             </div>
             <button
